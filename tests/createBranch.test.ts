@@ -54,3 +54,9 @@ test('corrupt source metadata and zero selection stop before server mutations', 
   await assert.rejects(createSelectiveBranch(t.rpc, source('B', []), [], t.store), /at least one/);
   assert.deepEqual(t.events, []);
 });
+test('server returning an ancestor ID never receives an injection', async () => {
+  const t = setup(); const calls: string[] = [];
+  const rpc = { request: async (method: string) => { calls.push(method); return { thread: source('A', []) }; } } as unknown as Rpc;
+  await assert.rejects(createSelectiveBranch(rpc, source('B', []), t.selected, t.store), /Safety invariant/);
+  assert.deepEqual(calls, ['thread/start']); assert.equal(t.saved(), undefined);
+});

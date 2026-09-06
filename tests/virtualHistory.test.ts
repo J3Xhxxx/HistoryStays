@@ -35,3 +35,11 @@ test('duplicate native IDs deduplicate only when identical; conflicts error', ()
   assert.equal(reconstructHistory(source('B', [turn('B1'), turn('B1')]), lineage()).length, 4);
   assert.throws(() => reconstructHistory(source('B', [turn('B1'), turn('B1', 'changed')]), lineage()), /Conflicting/);
 });
+test('rewritten injection grouped or split across UI turns also fails closed', () => {
+  const grouped = turn('group'); grouped.items = [turn('u1', 'A1'), turn('u3', 'A3')].flatMap(t => t.items);
+  assert.throws(() => reconstructHistory(source('B', [grouped]), lineage()), /Ambiguous/);
+  const original = turn('rewrite', 'A1');
+  const userOnly = { ...original, id: 'first', items: [original.items[0]] };
+  const assistantOnly = { ...original, id: 'second', items: [original.items[1]] };
+  assert.throws(() => reconstructHistory(source('B', [userOnly, assistantOnly]), lineage()), /Ambiguous/);
+});

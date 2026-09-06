@@ -54,13 +54,18 @@ export function reconstructHistory(source: Thread, metadata: LineageRecord | nul
     // Content alone is NOT an identity. If a provider rewrites IDs, a repeated
     // native statement and a newly exposed inherited block are indistinguishable.
     // Fail closed instead of deleting legitimate native work or duplicating it.
-    if (record?.selectedBlocks.some(b => b.contentHash === digest(block.messages))) {
-      throw new Error(`Ambiguous inherited/native duplicate in turn ${raw.id}. Codex may have exposed injected messages with new IDs, or a native turn repeated them. No context was created; use a compatible Codex version or inspect the source and metadata.`);
-    }
     native.push(block);
   }
   // A partial projection must not silently lose the other half of an injection.
   if (seenInjected.size && seenInjected.size !== injected.size) throw new Error('Partial injected item projection; cannot reconstruct lineage safely');
+  const nativeMessages = native.flatMap(b => b.messages);
+  for (const inherited of record?.selectedBlocks ?? []) {
+    for (let start = 0; start + inherited.messages.length <= nativeMessages.length; start++) {
+      if (digest(nativeMessages.slice(start, start + inherited.messages.length)) === inherited.contentHash) {
+        throw new Error('Ambiguous inherited/native duplicate. Codex may have exposed injected messages with new IDs, or native turns repeated them. No context was created; use a compatible Codex version or inspect the source and metadata.');
+      }
+    }
+  }
   return [...inherited, ...native];
 }
 

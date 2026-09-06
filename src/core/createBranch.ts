@@ -25,7 +25,7 @@ export async function createSelectiveBranch(rpc: Rpc, source: { id: string; cwd:
     return { id: b.id, originThreadId: b.originThreadId, originTurnId: b.originTurnId, originIndex: b.originIndex,
       selectedFromChronology: b.chronology, messages: structuredClone(b.messages), contentHash: digest(b.messages), injectedItemIds };
   });
-  const newId = await createThreadWithItems(rpc, source, items as ThreadInjectItemsParams['items']);
+  const newId = await createThreadWithItems(rpc, source, items as ThreadInjectItemsParams['items'], ordered.map(b => b.originThreadId));
   const record = sealRecord({ schemaVersion: 1, targetThreadId: newId, sourceThreadId: source.id,
     createdAt: new Date().toISOString(), compilerVersion: VERSION, selectedBlocks: snapshots });
   try { await store.write(record); }

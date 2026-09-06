@@ -12,7 +12,9 @@ export function turnCheckboxConfig(turns: ContextTurn[]) {
 }
 
 export function blockLabel(block: ContextBlock): string {
-  return `Q${block.chronology} ${safeText(block.originThreadId).slice(0, 8)}/Q${block.originIndex} ${block.provenance}`;
+  const origin = safeText(block.originThreadId);
+  const label = origin.length > 20 ? `${origin.slice(0, 8)}…${origin.slice(-8)}` : origin;
+  return `Q${block.chronology} ${label}/Q${block.originIndex} ${block.provenance}`;
 }
 export function blockCheckboxConfig(blocks: ContextBlock[]) {
   return {
