@@ -1,6 +1,6 @@
 {
   "name": "historystays",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "description": "Context version control for AI coding agents.",
   "type": "module",

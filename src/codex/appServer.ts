@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { delimiter, join, resolve } from 'node:path';
 import { Rpc } from './rpc.js';
 import type { InitializeParams } from '../../generated/InitializeParams';
+import { VERSION } from '../version.js';
 
 // Windows npm shims cannot be spawned directly without a shell. Run their JS entry
 // with Node instead; never interpolate arguments into cmd.exe/PowerShell.
@@ -24,7 +25,7 @@ export async function connect(): Promise<Rpc> {
   });
   const rpc = new Rpc(child);
   try {
-    const params: InitializeParams = { clientInfo: { name: 'historystays', title: 'HistoryStays', version: '0.0.1' }, capabilities: { experimentalApi: true, requestAttestation: false } };
+    const params: InitializeParams = { clientInfo: { name: 'historystays', title: 'HistoryStays', version: VERSION }, capabilities: { experimentalApi: true, requestAttestation: false } };
     const result = await rpc.request('initialize', params);
     if (!result || typeof result !== 'object' || !('userAgent' in result)) throw new Error('Malformed initialize response');
     rpc.notify('initialized', {});

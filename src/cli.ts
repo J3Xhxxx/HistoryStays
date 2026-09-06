@@ -1,40 +1,43 @@
 #!/usr/bin/env node
 import { connect } from './codex/appServer.js';
-import { listThreads, readThread, createSelectiveThread } from './codex/threads.js';
-import { normalizeTurn } from './core/normalizeTurn.js';
-import { selectTurns, formatSelection } from './core/contextSelection.js';
+import { listThreads } from './codex/threads.js';
+import { buildVirtualHistory } from './core/virtualHistory.js';
+import { createSelectiveBranch } from './core/createBranch.js';
+import { selectBlocks } from './core/contextBlock.js';
+import { formatSelection } from './core/contextSelection.js';
 import { checkbox, select, confirm } from '@inquirer/prompts';
-import { safeText as safe, turnCheckboxConfig } from './prompts.js';
+import { safeText as safe, blockCheckboxConfig, blockLabel } from './prompts.js';
+import { VERSION } from './version.js';
 
 async function main() {
   const command = process.argv[2];
-  if (command === '--help' || command === '-h') { console.log('HistoryStays v0.0.1\nUsage: historystays [list | read <thread-id>]\nNo arguments: select a session and check turns with Space; Enter confirms.\nDEBUG=historystays:* enables metadata-only diagnostics.'); return; }
+  if (command === '--help' || command === '-h') { console.log(`HistoryStays v${VERSION}\nContext version control for AI coding agents.\nUsage: historystays [list | read <thread-id>]\nNo arguments: select inherited/native context blocks with Space; Enter confirms.\nHISTORYSTAYS_HOME overrides the default ~/.historystays metadata directory.\nDEBUG=historystays:* enables metadata-only diagnostics.`); return; }
   if (command && command !== 'list' && command !== 'read') throw new Error('Unknown command. Use --help.');
   if (command === 'read' && !process.argv[3]) throw new Error('Usage: historystays read <thread-id>');
   if (!command && (!process.stdin.isTTY || !process.stdout.isTTY)) throw new Error('Interactive selection requires a terminal. Use list or read <thread-id> for read-only output.');
   const rpc = await connect();
   try {
     if (command === 'read') {
-      const source = await readThread(rpc, process.argv[3]);
-      for (const t of source.turns.map((t, i) => normalizeTurn(source.id, t, i))) console.log(`Q${t.index} ${safe(t.userText)}\nAssistant: ${safe(t.assistantText)}${t.issues.length ? '\nUnavailable: ' + t.issues.join('; ') : ''}\n`);
-      if (!source.turns.length) console.log('This thread has no turns.');
+      const { blocks } = await buildVirtualHistory(process.argv[3], rpc);
+      for (const b of blocks) console.log(`${blockLabel(b)}\nOrigin: ${safe(b.originThreadId)} / ${safe(b.originTurnId)}\nUser: ${safe(b.userText)}\nAssistant: ${safe(b.assistantText)}${b.issues.length ? '\nUnavailable: ' + b.issues.join('; ') : ''}\n`);
+      if (!blocks.length) console.log('This thread has no context blocks.');
       return;
     }
     const sessions = await listThreads(rpc);
     if (command === 'list') { for (const t of sessions) console.log(`${t.id}  ${safe(t.title).slice(0, 100)}`); return; }
     if (!sessions.length) throw new Error('No local non-archived Codex sessions found.');
     const id = await select({ message: 'Select a Codex session:', choices: sessions.map(t => ({ value: t.id, name: `${safe(t.title).slice(0, 100)} (${t.id})` })), pageSize: 15 });
-    const source = await readThread(rpc, id);
-    if (!source.turns.length) throw new Error('This thread has no turns.');
-    const turns = source.turns.map((t, i) => normalizeTurn(id, t, i));
-    if (turns.every(t => t.issues.length)) throw new Error('This thread has no usable completed text turns. Use read <thread-id> to inspect reasons.');
-    const ids = await checkbox(turnCheckboxConfig(turns));
-    const selected = selectTurns(turns, ids);
-    const summary = formatSelection(selected.filter(t => t.selected).map(t => t.index));
+    const { source, blocks } = await buildVirtualHistory(id, rpc);
+    if (!blocks.length) throw new Error('This thread has no context blocks.');
+    if (blocks.every(b => b.issues.length)) throw new Error('This thread has no usable completed text blocks. Use read <thread-id> to inspect reasons.');
+    const ids = await checkbox(blockCheckboxConfig(blocks));
+    const selected = selectBlocks(blocks, ids);
+    const summary = formatSelection(selected.filter(b => b.selected).map(b => b.chronology));
     console.log(`Selected: ${summary}`);
+    for (const b of selected.filter(b => b.selected)) console.log(`  ${blockLabel(b)}`);
     if (!await confirm({ message: 'Create selective context thread?', default: true })) return;
-    const newId = await createSelectiveThread(rpc, source, selected);
-    console.log(`\n✓ Selective-context thread created\n\nSource thread:\n${id}\n\nNew thread:\n${newId}\n\nSelected turns:\n${summary}\n\nResume with:\ncodex resume ${newId}`);
+    const newId = await createSelectiveBranch(rpc, source, selected);
+    console.log(`\n✓ Selective-context thread created; lineage saved\n\nSource thread:\n${id}\n\nNew thread:\n${newId}\n\nSelected blocks (virtual chronology):\n${summary}\n\nResume with:\ncodex resume ${newId}`);
   }
   finally { await rpc.close(); }
 }
