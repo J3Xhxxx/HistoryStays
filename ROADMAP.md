@@ -1,0 +1,20 @@
+# Future work — deliberately outside v0.0.1
+
+以下均未实现，不属于当前 DoD。
+
+- Conversation DAG / Graph、fork visualization
+- Saved Context Sets、Pins、Tags、Notes、Bookmarks
+- Semantic dependency detection、dependency warnings
+- AI noise detection、context recommendations
+- Token estimation / optimization、summarization、context diff
+- Cross-session merge
+- Repository-state binding、Git commit/worktree integration
+- VS Code extension、Web/React UI
+- Multi-agent support
+- Claude Code / Gemini / OpenCode adapters
+- 数据库、云同步、用户账号系统
+- 可选的只读 JSONL debug/fallback（仍不可修改原始 history）
+- 官方 UI history 与 injected model history 的可见性支持
+- Archived session 选择及更大规模的流式列表
+
+产品原则不变：The conversation is immutable history. Context is a user-controlled view over that history.
