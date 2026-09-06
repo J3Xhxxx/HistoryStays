@@ -7,10 +7,12 @@ export function compileContext(turns: ContextTurn[]): Extract<ResponseItem, { ty
   if (!selected.length) throw new Error('Select at least one turn.');
   const ids = new Set<string>(); const indices = new Set<number>();
   for (const t of selected) {
+    if (!t.turnId || !t.sourceThreadId) throw new Error('Missing source or turn ID');
     if (t.sourceThreadId !== selected[0].sourceThreadId) throw new Error('Cross-session context is unsupported');
     if (!Number.isSafeInteger(t.index) || t.index < 0 || ids.has(t.turnId) || indices.has(t.index)) throw new Error('Invalid or duplicate turn chronology');
     ids.add(t.turnId); indices.add(t.index);
     if (t.issues.length) throw new Error(`Q${t.index}: ${t.issues.join('; ')}`);
+    if (t.messages[0]?.role !== 'user' || t.messages.some(m => !['user', 'assistant'].includes(m.role) || typeof m.text !== 'string' || !m.text.trim())) throw new Error(`Q${t.index}: invalid message sequence`);
     if (!t.messages.some(m => m.role === 'user' && m.text.trim()) || !t.messages.some(m => m.role === 'assistant' && m.text.trim())) throw new Error(`Q${t.index}: missing user or assistant message`);
   }
   return selected.flatMap(t => t.messages.map(m => {

@@ -17,12 +17,13 @@
     "generate": "codex app-server generate-ts --experimental --out generated"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13.0"
   },
   "dependencies": {
     "@inquirer/prompts": "^8.7.1"
   },
   "devDependencies": {
+    "@inquirer/testing": "^3.3.12",
     "@types/node": "^26.4.1",
     "tsx": "^4.23.13",
     "typescript": "^7.0.2"

@@ -4,8 +4,7 @@ import { listThreads, readThread, createSelectiveThread } from './codex/threads.
 import { normalizeTurn } from './core/normalizeTurn.js';
 import { selectTurns, formatSelection } from './core/contextSelection.js';
 import { checkbox, select, confirm } from '@inquirer/prompts';
-
-const safe = (text: string) => text.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ').replace(/\s+/g, ' ');
+import { safeText as safe, turnCheckboxConfig } from './prompts.js';
 
 async function main() {
   const command = process.argv[2];
@@ -28,7 +27,8 @@ async function main() {
     const source = await readThread(rpc, id);
     if (!source.turns.length) throw new Error('This thread has no turns.');
     const turns = source.turns.map((t, i) => normalizeTurn(id, t, i));
-    const ids = await checkbox({ message: 'Select turns to preserve (Space toggles, Enter continues):', choices: turns.map(t => ({ value: t.turnId, name: `Q${t.index} ${safe(t.userText).slice(0, 160)}`, disabled: t.issues.length ? t.issues.join('; ') : false })), pageSize: 15, validate: ids => ids.length > 0 || 'Select at least one usable turn.' });
+    if (turns.every(t => t.issues.length)) throw new Error('This thread has no usable completed text turns. Use read <thread-id> to inspect reasons.');
+    const ids = await checkbox(turnCheckboxConfig(turns));
     const selected = selectTurns(turns, ids);
     const summary = formatSelection(selected.filter(t => t.selected).map(t => t.index));
     console.log(`Selected: ${summary}`);

@@ -39,3 +39,21 @@ test('compiler rejects empty, incomplete, missing messages, duplicates, cross-se
   assert.throws(() => selectTurns([t], ['unknown']), /Unknown/);
   assert.throws(() => normalizeTurn('s', {} as Turn, 0), /Malformed/);
 });
+test('in-progress, partial and whitespace-only turns cannot compile', () => {
+  for (const raw of [{ ...fixture(0), status: 'inProgress' }, { ...fixture(0), itemsView: 'summary' }] as Turn[]) {
+    const t = normalizeTurn('s', raw, 0);
+    assert(t.issues.length > 0); assert.throws(() => compileContext([{ ...t, selected: true }]), /Q0/);
+  }
+  const raw = fixture(0);
+  if (raw.items[0].type === 'userMessage') raw.items[0].content = [{ type: 'text', text: '  \n', text_elements: [] }];
+  assert(normalizeTurn('s', raw, 0).issues.includes('No usable user text'));
+});
+test('compiler sorts shuffled input and ignores unselected tool and command output', () => {
+  const raw = fixture(1);
+  raw.items.push({ type: 'commandExecution', id: 'cmd', pluginId: null, scriptPath: null, command: 'secret command', cwd: '/tmp', processId: null, source: 'agent', status: 'completed', commandActions: [], aggregatedOutput: 'secret output', exitCode: 0, durationMs: 1 });
+  const turns = [9, 1, 3].map(i => ({ ...normalizeTurn('s', i === 1 ? raw : fixture(i), i), selected: true }));
+  const items = compileContext(turns);
+  assert.equal(items[0].content[0].type, 'input_text');
+  assert(!JSON.stringify(items).includes('secret'));
+  assert.deepEqual(items.filter(i => i.role === 'user').map(i => i.content[0]), [1, 3, 9].map(i => ({ type: 'input_text', text: `Q${i}` })));
+});
