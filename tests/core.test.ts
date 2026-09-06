@@ -1,0 +1,41 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Turn } from '../generated/v2/Turn';
+import { normalizeTurn } from '../src/core/normalizeTurn.js';
+import { selectTurns, formatSelection } from '../src/core/contextSelection.js';
+import { compileContext } from '../src/core/contextCompiler.js';
+
+export function fixture(index: number): Turn {
+  return { id: `turn-${index}`, items: [
+    { type: 'userMessage', id: `u${index}`, clientId: null, content: [{ type: 'text', text: `Q${index}`, text_elements: [] }] },
+    { type: 'agentMessage', id: `a${index}`, text: `A${index}`, phase: 'final_answer', memoryCitation: null },
+  ], status: 'completed', itemsView: 'full', error: null, startedAt: null, completedAt: null, durationMs: null };
+}
+test('normalize visible text; omit reasoning, tools, commentary and images; preserve multiple final/legacy messages', () => {
+  const raw = fixture(1);
+  raw.items.push({ type: 'reasoning', id: 'r', summary: ['SECRET'], content: ['SECRET'] },
+    { type: 'agentMessage', id: 'c', text: 'intermediate', phase: 'commentary', memoryCitation: null },
+    { type: 'agentMessage', id: 'b', text: 'legacy answer', phase: null, memoryCitation: null },
+    { type: 'imageView', id: 'i', path: '/image.png' });
+  const turn = normalizeTurn('source', raw, 1);
+  assert.equal(turn.userText, 'Q1'); assert.equal(turn.assistantText, 'A1\n\nlegacy answer');
+  assert.equal(turn.messages.length, 3); assert.deepEqual(turn.issues, []); assert.equal(turn.selected, false);
+});
+test('selection controls inclusion, never click ordering; source objects remain unchanged', () => {
+  const turns = Array.from({ length: 10 }, (_, i) => normalizeTurn('s', fixture(i), i));
+  const selected = selectTurns(turns, ['turn-9', 'turn-3', 'turn-1']);
+  assert.deepEqual(compileContext(selected).map(i => i.content[0]), ['Q1', 'A1', 'Q3', 'A3', 'Q9', 'A9'].map((text, i) => ({ type: i % 2 ? 'output_text' : 'input_text', text })));
+  assert(turns.every(t => !t.selected)); assert.equal(formatSelection([9, 7, 1, 3, 4, 5, 6]), 'Q1, Q3-Q7, Q9');
+});
+test('compiler rejects empty, incomplete, missing messages, duplicates, cross-session and unknown selection', () => {
+  const t = { ...normalizeTurn('s', fixture(0), 0), selected: true };
+  assert.throws(() => compileContext([]), /at least one/);
+  for (const role of ['userMessage', 'agentMessage']) {
+    const raw = fixture(0); raw.items = raw.items.filter(i => i.type !== role);
+    assert.throws(() => compileContext([{ ...normalizeTurn('s', raw, 0), selected: true }]), /Q0/);
+  }
+  assert.throws(() => compileContext([t, t]), /duplicate/);
+  assert.throws(() => compileContext([t, { ...t, sourceThreadId: 'other', index: 1 }]), /Cross-session/);
+  assert.throws(() => selectTurns([t], ['unknown']), /Unknown/);
+  assert.throws(() => normalizeTurn('s', {} as Turn, 0), /Malformed/);
+});
