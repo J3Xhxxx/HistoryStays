@@ -1,0 +1,30 @@
+{
+  "name": "historystays",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Selective context for Codex",
+  "type": "module",
+  "bin": {
+    "contextdeck": "dist/src/cli.js",
+    "historystays": "dist/src/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "tsx src/cli.ts",
+    "test": "tsx --test tests/*.test.ts",
+    "test:integration": "tsx tests/integration.ts",
+    "test:acceptance": "tsx tests/acceptance.ts",
+    "generate": "codex app-server generate-ts --experimental --out generated"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@inquirer/prompts": "^8.7.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.4.1",
+    "tsx": "^4.23.13",
+    "typescript": "^7.0.2"
+  }
+}
