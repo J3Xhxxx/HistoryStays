@@ -191,4 +191,4 @@ Exclusion 使用每次随机生成的 `BANANA-<96-bit random>` canary，而非�
 
 ## Roadmap
 
-v0.0.1 验证 selective history，v0.0.2 只增加可持续分支的 Context Lineage。所有后续能力见 [ROADMAP.md](ROADMAP.md)。许可证尚待 owner 选择；当前未授予开源 license。
+v0.0.1 验证 selective history，v0.0.2 只增加可持续分支的 Context Lineage。所有后续能力见 [ROADMAP.md](ROADMAP.md)。
