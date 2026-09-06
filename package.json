@@ -13,7 +13,8 @@
     "test": "tsx --test tests/*.test.ts",
     "test:integration": "tsx tests/integration.ts",
     "test:acceptance": "tsx tests/acceptance.ts",
-    "generate": "codex app-server generate-ts --experimental --out generated"
+    "generate": "codex app-server generate-ts --experimental --out generated",
+    "test:acceptance:lineage": "tsx tests/lineageAcceptance.ts"
   },
   "engines": {
     "node": ">=22.13.0"

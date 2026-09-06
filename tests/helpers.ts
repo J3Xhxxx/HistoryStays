@@ -15,7 +15,7 @@ export async function ask(rpc: Rpc, threadId: string, text: string): Promise<str
     function onNotification(method: string, params: any) {
       if (params?.threadId !== threadId) return;
       if (method === 'item/completed' && params.item?.type === 'agentMessage' && params.item.phase !== 'commentary') answer += params.item.text + '\n';
-      if (method === 'item/started' && ['commandExecution', 'mcpToolCall', 'webSearch'].includes(params.item?.type)) finish(new Error('Acceptance isolation violated: model attempted tool use'));
+      if (method === 'item/started' && ['commandExecution', 'mcpToolCall', 'dynamicToolCall', 'collabAgentToolCall', 'webSearch', 'fileChange', 'imageGeneration'].includes(params.item?.type)) finish(new Error('Acceptance isolation violated: model attempted tool use'));
       if (method === 'turn/completed') finish(params.turn.status === 'completed' ? undefined : new Error(JSON.stringify(params.turn.error ?? params.turn.status)));
     }
     rpc.on('notification', onNotification); rpc.on('disconnected', onDisconnect);
