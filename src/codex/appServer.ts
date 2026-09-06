@@ -24,7 +24,7 @@ export async function connect(): Promise<Rpc> {
   });
   const rpc = new Rpc(child);
   try {
-    const params: InitializeParams = { clientInfo: { name: 'contextdeck', title: 'HistoryStays', version: '0.0.1' }, capabilities: { experimentalApi: true, requestAttestation: false } };
+    const params: InitializeParams = { clientInfo: { name: 'historystays', title: 'HistoryStays', version: '0.0.1' }, capabilities: { experimentalApi: true, requestAttestation: false } };
     const result = await rpc.request('initialize', params);
     if (!result || typeof result !== 'object' || !('userAgent' in result)) throw new Error('Malformed initialize response');
     rpc.notify('initialized', {});

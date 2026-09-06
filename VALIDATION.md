@@ -1,5 +1,13 @@
 # v0.0.1 local validation
 
+## Release audit
+
+2026-09-06: `npm ci`, build, 17 unit tests, real integration and real acceptance all passed after branding cleanup. Acceptance explicitly used **gpt-5.5** with the `HISTORYSTAYS_TEST_MODEL` override; test helpers also pin every turn to that model and reject Astra. Source turns were unchanged; all seven included facts were known, exclusion answer was “I do not know.”
+
+Release acceptance source: `01a07695-5adb-7db0-b588-7f42802bbb07`; target: `01a07695-f704-7201-9248-85dd83234e62`.
+
+No remote is configured, so release commit/tag are local. No LICENSE has been chosen; package metadata is UNLICENSED pending owner selection. Artifacts are ignored; no generated canary, credentials or machine-specific absolute paths were added to tracked files. CLI help uses only HistoryStays. Generated protocol remains the installed 0.146.1 protocol.
+
 Date: 2026-09-06. Windows, Node 24.14.1, npm 11.11.0, codex-cli 0.146.1.
 
 ## Verified

@@ -2,10 +2,9 @@
   "name": "historystays",
   "version": "0.0.1",
   "private": true,
-  "description": "Selective context for Codex",
+  "description": "Context version control for AI coding agents.",
   "type": "module",
   "bin": {
-    "contextdeck": "dist/src/cli.js",
     "historystays": "dist/src/cli.js"
   },
   "scripts": {
@@ -27,5 +26,6 @@
     "@types/node": "^26.4.1",
     "tsx": "^4.23.13",
     "typescript": "^7.0.2"
-  }
+  },
+  "license": "UNLICENSED"
 }

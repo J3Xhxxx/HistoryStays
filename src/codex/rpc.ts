@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 import { EventEmitter } from 'node:events';
 
 export function debug(message: string): void {
-  if (process.env.DEBUG?.includes('contextdeck')) process.stderr.write(`[contextdeck] ${message}\n`);
+  if (process.env.DEBUG?.includes('historystays')) process.stderr.write(`[historystays] ${message}\n`);
 }
 
 export class Rpc extends EventEmitter {

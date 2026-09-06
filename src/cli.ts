@@ -8,9 +8,9 @@ import { safeText as safe, turnCheckboxConfig } from './prompts.js';
 
 async function main() {
   const command = process.argv[2];
-  if (command === '--help' || command === '-h') { console.log('HistoryStays / ContextDeck v0.0.1\nUsage: contextdeck [list | read <thread-id>]\nNo arguments: select a session and check turns with Space; Enter confirms.\nDEBUG=contextdeck:* enables metadata-only diagnostics.'); return; }
+  if (command === '--help' || command === '-h') { console.log('HistoryStays v0.0.1\nUsage: historystays [list | read <thread-id>]\nNo arguments: select a session and check turns with Space; Enter confirms.\nDEBUG=historystays:* enables metadata-only diagnostics.'); return; }
   if (command && command !== 'list' && command !== 'read') throw new Error('Unknown command. Use --help.');
-  if (command === 'read' && !process.argv[3]) throw new Error('Usage: contextdeck read <thread-id>');
+  if (command === 'read' && !process.argv[3]) throw new Error('Usage: historystays read <thread-id>');
   if (!command && (!process.stdin.isTTY || !process.stdout.isTTY)) throw new Error('Interactive selection requires a terminal. Use list or read <thread-id> for read-only output.');
   const rpc = await connect();
   try {
@@ -38,4 +38,4 @@ async function main() {
   }
   finally { await rpc.close(); }
 }
-main().catch(error => { if (error.name === 'ExitPromptError') { console.log('Cancelled.'); return; } console.error(`HistoryStays: ${safe(error.message)}`); if (process.env.DEBUG?.includes('contextdeck')) console.error(error.stack); process.exitCode = 1; });
+main().catch(error => { if (error.name === 'ExitPromptError') { console.log('Cancelled.'); return; } console.error(`HistoryStays: ${safe(error.message)}`); if (process.env.DEBUG?.includes('historystays')) console.error(error.stack); process.exitCode = 1; });

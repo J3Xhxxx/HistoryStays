@@ -1,8 +1,18 @@
-# ContextDeck — selective context for Codex
+# HistoryStays
 
-**HistoryStays v0.0.1** · CLI 名称保留 `contextdeck`，也提供 `historystays`。
+Context version control for AI coding agents.
 
 > Your conversation is history. Your context is a view.
+
+History stays. Context changes.
+
+```text
+Full conversation
+Q0 Q1 Q2 Q3 Q4 Q5 Q6 Q7 Q8 Q9
+
+Selected context
+   Q1    Q3 Q4 Q5 Q6 Q7    Q9
+```
 
 从本机 Codex conversation 中选择历史 turns，把其中的用户文本和最终回答编译为一个新 thread 的 model-visible history。完整 source history 保持不变。
 
@@ -35,17 +45,17 @@
 - Codex 必须提供实验性 `thread/inject_items`。升级后先重新生成协议并运行测试。
 - npm 安装的 Windows Codex shim 自动解析到其 Node 入口；原生二进制可通过 `CODEX_BIN` 指定绝对路径。该变量不接受带参数的 shell 命令或 `.cmd` shim。
 
-本机特别说明：0.146.1 的配置默认模型 `gpt-6-astra` 被服务端拒绝，提示需要新版 CLI。验收显式使用 `gpt-5.5`，没有更改用户配置或自动升级 Codex。遇到同样错误请在 resume 命令中添加 `-m gpt-5.5`，或自行升级 CLI 后重新测试。
+HistoryStays 使用用户现有 Codex 环境，产品不绑定某个模型，也不需要 Astra。真实 acceptance 默认使用已验证的 `gpt-5.5`，可通过 `HISTORYSTAYS_TEST_MODEL` 覆盖为适合测试的基础模型；测试拒绝 Astra。开发 Agent 的模型与产品运行模型、测试模型彼此独立。当前 CLI 仍为已验证的 0.146.1；不为测试改动全局模型配置或升级 CLI。
 
 ## Installation
 
 ```powershell
-cd D:\HistoryStays
+cd HistoryStays
 npm ci
 npm run build
 ```
 
-本地运行无需全局安装。可选 `npm link` 注册 `contextdeck` 和 `historystays` 命令。
+本地运行无需全局安装。可选 `npm link` 注册 `historystays` 命令。
 
 ## Usage
 
@@ -67,7 +77,7 @@ codex resume <new-thread-id>
 codex resume <new-thread-id> -m gpt-5.5
 
 # 可选诊断：只打印方法名/请求 ID，不记录 conversation payload
-$env:DEBUG = 'contextdeck:*'
+$env:DEBUG = 'historystays:*'
 npm start
 ```
 
@@ -126,7 +136,7 @@ npm run test:acceptance
 
 - Unit：归一化、过滤、排序、编译、真实 Inquirer keyboard checkbox、RPC 乱序/错误/超时/退出/坏协议、分页、注入失败安全边界。
 - Integration：真实 app-server 启动、列出已有 threads、只读已有 history；创建专用 fixture threads、注入、关闭进程并在新进程 resume。**不调用模型**，所以不声称证明模型看到的内容。
-- Acceptance：调用真实模型创建 10 个 source turns，读取并选择 Q1、Q3–Q7、Q9，新建并注入；关闭进程后 resume，执行 inclusion/exclusion 两个问题。默认 `gpt-5.5`；通过 `CONTEXTDECK_TEST_MODEL` 可指定测试模型。会使用现有 Codex 配额并保留测试 threads，不删除 sessions。
+- Acceptance：调用真实模型创建 10 个 source turns，读取并选择 Q1、Q3–Q7、Q9，新建并注入；关闭进程后 resume，执行 inclusion/exclusion 两个问题。默认 `gpt-5.5`；通过 `HISTORYSTAYS_TEST_MODEL` 可指定测试模型。会使用现有 Codex 配额并保留测试 threads，不删除 sessions。
 
 Exclusion 使用每次随机生成的 `BANANA-<96-bit random>` canary，而非固定答案。它只写入被排除的 Q2；注入前检查所有选中消息没有泄漏该 canary。验收在独立空临时 cwd 中运行，禁用 memories、禁止工具，并在模型尝试工具调用时使测试失败。然后检查完整 inclusion、模型明确表示不知道 secret，以及 source turns 完全不变。报告写入 gitignored `artifacts/acceptance.json`，不记录 canary 值。
 

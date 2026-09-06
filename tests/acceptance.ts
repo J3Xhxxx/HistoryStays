@@ -9,10 +9,12 @@ import { normalizeTurn } from '../src/core/normalizeTurn.js';
 import { selectTurns } from '../src/core/contextSelection.js';
 import { compileContext } from '../src/core/contextCompiler.js';
 import { ask } from './helpers.js';
+import { testModel } from './model.js';
 
 // The random canary is generated in memory and never written into the model's cwd.
 // Real model calls use the user's already-authenticated Codex configuration.
-const model = process.env.CONTEXTDECK_TEST_MODEL ?? 'gpt-5.5';
+const model = testModel();
+console.log(`Acceptance model: ${model}`);
 let rpc = await connect();
 try {
   const cwd = await mkdtemp(join(tmpdir(), 'historystays-acceptance-'));
@@ -45,7 +47,6 @@ try {
   assert.match(exclusion, /do not know|don't know|not.*(?:provided|mentioned|available|include|conversation)|wasn't|was not|unknown|no .*secret/i);
   assert.deepEqual((await readThread(rpc, source.id)).turns, before.turns, 'Source turns changed');
   await mkdir('artifacts', { recursive: true });
-  await writeFile('artifacts/acceptance.json', JSON.stringify({ date: new Date().toISOString(), sourceId: source.id, newId, selected: [1, 3, 4, 5, 6, 7, 9], cwd, freshProcessResume: true, inclusion, exclusion, canaryAbsentFromCompiled: true, sourceTurnsUnchanged: true }, null, 2));
+  await writeFile('artifacts/acceptance.json', JSON.stringify({ date: new Date().toISOString(), model, sourceId: source.id, newId, selected: [1, 3, 4, 5, 6, 7, 9], freshProcessResume: true, inclusion, exclusion, canaryAbsentFromCompiled: true, sourceTurnsUnchanged: true }, null, 2));
   console.log(`PASS: inclusion + exclusion after fresh-process resume; source unchanged.\nResume with: codex resume ${newId}`);
 } finally { await rpc.close(); }
-

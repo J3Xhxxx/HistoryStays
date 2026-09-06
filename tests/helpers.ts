@@ -1,6 +1,7 @@
 import { object } from '../src/codex/threads.js';
 import type { Rpc } from '../src/codex/rpc.js';
 import type { TurnStartParams } from '../generated/v2/TurnStartParams';
+import { testModel } from './model.js';
 
 export async function ask(rpc: Rpc, threadId: string, text: string): Promise<string> {
   return new Promise<string>((resolve, reject) => {
@@ -18,7 +19,7 @@ export async function ask(rpc: Rpc, threadId: string, text: string): Promise<str
       if (method === 'turn/completed') finish(params.turn.status === 'completed' ? undefined : new Error(JSON.stringify(params.turn.error ?? params.turn.status)));
     }
     rpc.on('notification', onNotification); rpc.on('disconnected', onDisconnect);
-    const params: TurnStartParams = { threadId, input: [{ type: 'text', text, text_elements: [] }], effort: 'low' };
+    const params: TurnStartParams = { threadId, model: testModel(), input: [{ type: 'text', text, text_elements: [] }], effort: 'low' };
     rpc.request('turn/start', params).then(object).catch(finish);
   });
 }
