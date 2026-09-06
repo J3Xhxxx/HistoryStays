@@ -1,5 +1,5 @@
-import { mkdir, open, readFile, link, unlink } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { mkdir, mkdtemp, open, readFile, link, unlink } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { digest } from '../core/contextBlock.js';
@@ -36,12 +36,12 @@ export class LineageStore implements LineageRepository {
     await mkdir(this.directory, { recursive: true, mode: 0o700 });
     const target = this.pathFor(valid.targetThreadId);
     const temp = `${target}.${randomUUID()}.tmp`;
-    const file = await open(temp, 'wx', 0o600);
     try {
-      await file.writeFile(JSON.stringify(valid, null, 2) + '\n');
-      await file.sync();
-    } finally { await file.close(); }
-    try {
+      const file = await open(temp, 'wx', 0o600);
+      try {
+        await file.writeFile(JSON.stringify(valid, null, 2) + '\n');
+        await file.sync();
+      } finally { await file.close(); }
       // Atomic no-replace publication. Unlike rename on POSIX, link cannot
       // overwrite an existing record if another writer won the race.
       await link(temp, target);
@@ -54,4 +54,15 @@ export class LineageStore implements LineageRepository {
       await unlink(temp).catch(() => {});
     }
   }
+}
+
+/** Preserve a recoverable snapshot when the primary metadata volume fails. */
+export async function saveRecoveryRecord(record: LineageRecord): Promise<string> {
+  const valid = parseRecord(record, record.targetThreadId);
+  const directory = await mkdtemp(join(tmpdir(), 'historystays-recovery-'));
+  const path = join(directory, 'lineage.json');
+  const file = await open(path, 'wx', 0o600);
+  try { await file.writeFile(JSON.stringify(valid, null, 2) + '\n'); await file.sync(); }
+  finally { await file.close(); }
+  return path;
 }

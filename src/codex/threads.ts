@@ -51,6 +51,12 @@ export async function readThread(rpc: Rpc, id: string): Promise<Thread> {
 export async function createSelectiveThread(rpc: Rpc, source: { id: string; cwd: string }, turns: ContextTurn[]): Promise<string> {
   if (turns.some(t => t.sourceThreadId !== source.id)) throw new Error('Source thread mismatch');
   const items = compileContext(turns);
+  return createThreadWithItems(rpc, source, items as ThreadInjectItemsParams['items']);
+}
+
+/** Low-level transport; product workflows must persist lineage after success. */
+export async function createThreadWithItems(rpc: Rpc, source: { id: string; cwd: string }, items: ThreadInjectItemsParams['items']): Promise<string> {
+  if (!items.length) throw new Error('Cannot inject empty context');
   const params: ThreadStartParams = { cwd: source.cwd, ephemeral: false, historyMode: 'legacy' };
   const created = thread(object(await rpc.request('thread/start', params)).thread);
   if (created.id === source.id) throw new Error('Safety invariant violated: server returned source ID');
