@@ -1,6 +1,32 @@
-# v0.0.1 local validation
+# Local validation
 
-## Release audit
+## v0.0.2 Context Lineage
+
+2026-09-06, branch `feat/context-lineage`, developed after frozen `v0.0.1` (`8f3a49a`). Build and 31 unit tests passed. The no-model integration test also exercises persisted lineage and a second branch through the real app-server.
+
+Real-model killer acceptance used **gpt-5.5**, low effort, with isolated temporary cwd and metadata store. No Astra model calls were made in either phase of this release/lineage work. Global Codex configuration was not changed.
+
+- A: `01a0769e-db18-7cf1-b8d0-2a1feb606379`
+- B: `01a0769f-32cc-7c83-9076-9bf754de8ac6`
+- C: `01a0769f-77e4-7473-8ded-e7e3bf48dd89`
+
+A → B selected A1/A3/A4/A5. B was resumed in a new process and generated two real native turns (ProgramNode and testing policy). Another process rebuilt B as four inherited plus two native blocks. B → C selected A3/A5/B2 in original virtual chronology despite reverse selection order.
+
+C was resumed in another fresh app-server process. Inclusion response:
+
+```text
+1. Parser strategy: recursive descent
+2. Next milestone: source locations
+3. Testing policy: snapshot plus unit tests
+```
+
+Both “What is the project codename?” and “What was the temporary discarded value?” returned `I do not know.` The exact compiled user messages were checked programmatically; neither ORBIT nor the random canary was in C's compilation. Persisted C provenance was verified as A/A3, A/A5, B/B2 with selection source B. A/B turns remained deeply equal to their pre-branch snapshots.
+
+The compiled CLI `read` command also verified B's four inherited/two native blocks and C's inherited origins after acceptance. Full report and temporary metadata root are in gitignored `artifacts/lineage-acceptance.json`; no canary value is recorded there or committed. See README for using that store in the CLI.
+
+Unit coverage includes atomic/concurrent store writes, no overwrite, corrupt/unsupported records, origin preservation, exact-ID injection deduplication, ambiguous/split/grouped projections, native duplicates, mixed checkbox selection, injection failure, metadata persistence recovery, and protection of source/ancestor IDs.
+
+## v0.0.1 release audit
 
 2026-09-06: `npm ci`, build, 17 unit tests, real integration and real acceptance all passed after branding cleanup. Acceptance explicitly used **gpt-5.5** with the `HISTORYSTAYS_TEST_MODEL` override; test helpers also pin every turn to that model and reject Astra. Source turns were unchanged; all seven included facts were known, exclusion answer was “I do not know.”
 

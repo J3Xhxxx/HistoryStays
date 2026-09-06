@@ -1,6 +1,11 @@
-# Future work — deliberately outside v0.0.1
+# Roadmap
 
-以下均未实现，不属于当前 DoD。
+## Delivered
+
+- v0.0.1: selective context for a new Codex thread; frozen at tag `v0.0.1`.
+- v0.0.2: Context Lineage snapshots, provenance-preserving ContextBlocks, Virtual History, inherited/native selection, A → B → C acceptance.
+
+## Future — not implemented
 
 - Conversation DAG / Graph、fork visualization
 - Saved Context Sets、Pins、Tags、Notes、Bookmarks
@@ -15,6 +20,8 @@
 - 数据库、云同步、用户账号系统
 - 可选的只读 JSONL debug/fallback（仍不可修改原始 history）
 - 官方 UI history 与 injected model history 的可见性支持
+- 更多 Codex projection identity 适配、旧无 metadata 分支的显式迁移流程
+- Metadata 加密、备份/恢复的专用 CLI（目前使用普通本地文件和验证式导入）
 - Archived session 选择及更大规模的流式列表
 
 产品原则不变：The conversation is immutable history. Context is a user-controlled view over that history.

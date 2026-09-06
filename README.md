@@ -6,6 +6,8 @@ Context version control for AI coding agents.
 
 History stays. Context changes.
 
+当前开发版本：**v0.0.2 — Context Lineage**。稳定技术验证版本保存在 Git tag `v0.0.1`。
+
 ```text
 Full conversation
 Q0 Q1 Q2 Q3 Q4 Q5 Q6 Q7 Q8 Q9
@@ -32,6 +34,7 @@ Selected context
 - Context Compiler 校验并按原始 chronology 编译用户/assistant 消息。
 - `thread/start` 创建新 legacy thread，`thread/inject_items` 注入并持久化原始消息。
 - 标准 `codex resume <id>` 继续对话；真实模型 inclusion/exclusion 验收已通过。
+- **Context Lineage**：B 可以再次成为 source，重建 inherited A blocks + native B turns，任意混选后创建 C，保留原始 provenance。
 
 ## 当前不做
 
@@ -84,20 +87,24 @@ npm start
 勾选顺序不影响最终排序。不可用的 turns 会禁用并显示原因；零选择不能继续。Ctrl+C 取消交互并关闭本项目启动的 app-server。
 若 Codex 询问工作目录，选择 session directory 可保留 source 的 cwd。工具不会复制 source 的模型配置、system/developer instructions 或 repository 状态；新 thread 使用当前 Codex 配置。
 
+v0.0.2 的 `read` 和 checkbox 都使用 Virtual History。每个 block 显示 virtual Q 编号、origin thread 短 ID / 原始 Q 编号、`inherited` 或 `native`。`read` 额外显示完整 origin thread/turn ID。勾选摘要中的 Q 编号代表当前 Virtual History 的位置，不会改变 origin。
+
+例如 A → B 时选 A1、A3、A5，随后在 B 新增 B1、B2，B 的 Virtual History 为 A1、A3、A5、B1、B2；再选 A3、A5、B2 就创建只注入这三个 blocks 的 C。
+
 ## Architecture
 
 ```text
-Codex app-server JSON-RPC (newline-delimited stdio)
-  → readThread (legacy read / paginated turns list, full items, ascending)
-  → normalizeTurn → ContextTurn[]
-  → checkbox inclusion
+Codex native history + HistoryStays lineage metadata
+  → buildVirtualHistory
+  → ContextBlock[] (inherited first, then native)
+  → checkbox selection
   → Context Compiler (filter → chronological sort → validation → messages)
-  → thread/start (new ID, persistent legacy history)
-  → thread/inject_items (raw Responses items)
-  → codex resume
+  → thread/start → thread/inject_items (new persistent thread)
+  → atomic LineageRecord publication
+  → codex resume → new native turns → repeat
 ```
 
-`src/core` 提供独立的 normalized representation；CLI 消息选择不接触 Codex item variants。`src/codex` 负责传输和官方协议边界。`generated` 为本机官方生成的协议，未手工修改。
+`src/core` 提供 ContextTurn / ContextBlock、compiler、virtual history 和 branch workflow；CLI 消息选择不接触 Codex item variants。`src/codex` 负责传输和官方协议边界；`src/lineage` 负责版本化 JSON snapshots。`generated` 为本机官方生成的协议，未手工修改。
 由于 `ThreadInjectItemsParams.items` 的官方类型是 `JsonValue[]`，Compiler 同时用官方 `ResponseItem` 的 message variant 校验输出，避免猜测 schema。
 
 重新生成：`npm run generate`，等价于 `codex app-server generate-ts --experimental --out generated`。
@@ -125,6 +132,32 @@ Compiler 在创建新 thread 前完成验证；注入仅发送到刚创建且与
 
 如果注入失败，显示新 thread ID，说明可能为空或部分成功；不自动重试写入，也不删除它。超时意味着结果可能未知。所有错误默认给出简洁提示；debug 模式可显示调用栈，但不打印完整 RPC 消息。
 
+## Context Lineage storage
+
+默认路径通过 Node `os.homedir()` 得到：`~/.historystays/lineage/`，Windows 对应当前用户 home，不硬编码用户名。可设置 `HISTORYSTAYS_HOME` 改变应用数据根目录。每个 target 一份 JSON，文件名为 target ID 的 SHA-256，原始 ID 绝不直接用作路径。
+
+Schema v1 包含：`targetThreadId`、`sourceThreadId`（本次 selection source）、`createdAt`、`compilerVersion`、有序 `selectedBlocks`、`recordHash`。每个 block 包含稳定 origin identity、`originThreadId`、`originTurnId`、`originIndex`、`selectedFromChronology`、原始 user/assistant `messages`、content checksum，以及本次注入的 message IDs。
+
+这是选中内容的自包含快照，不是指向可能消失的 A 的脆弱引用。A/A3 经 B → C 仍然是 origin A/A3，C record 的 source 则为 B。无需递归访问祖先，也不把 lineage/provenance 文本注入模型。消息和 provenance 存在本地明文文件中；POSIX 文件权限为 0600、目录 0700，Windows 使用当前用户目录的 ACL。请保护和备份整个数据目录。
+
+写入发生在注入确认成功之后：同目录独占 temp file → flush/fsync → atomic hard-link publication（不覆盖已有文件）→ 清理本操作的 temp file。该方式在本机 NTFS 上已验证；不支持 hard link 的文件系统会明确失败，不会退化成可能覆盖旧记录的写入。schema、ID、chronology、消息及整体 checksums 都在读取时校验。校验失败立即停止，不触碰 Codex history。
+
+如果 Codex 注入成功但 metadata 写入失败，CLI 会明确区分这两个结果，并尝试把恢复快照写到系统临时目录，打印路径。不要重新创建/注入。修复数据目录权限/空间后，可从项目根目录运行以下**只导入 metadata** 的命令（将占位符替换为错误报告的恢复文件）：
+
+```sh
+node --input-type=module -e 'import {readFile} from "node:fs/promises"; import {LineageStore} from "./dist/src/lineage/store.js"; const r=JSON.parse(await readFile(process.argv[1],"utf8")); await new LineageStore().write(r);' <recovery-file>
+```
+
+它会验证记录并拒绝覆盖已有 target metadata。对于损坏的既有记录，请停止 branching，从可信备份恢复，不要删除文件来绕过校验。恢复快照仍在内存且两个存储位置都失败时，会清楚报告无法自动恢复。进程若在注入与 metadata 发布之间崩溃，也可能留下没有 lineage 的 target；不能将其当成已经完成的分支操作。
+
+## Identity / deduplication contract
+
+- Block ID = SHA-256(origin thread ID + origin turn ID)，同一个 origin 跨代不变。chronology 每次重建为 inherited 顺序 + native 顺序，互不混淆。
+- 本机 0.146.1 不把 injected items 显示为 UI turns。HistoryStays 给每条注入消息设置唯一 `msg_...` ID 并持久化 mapping。
+- 如果后续 API 暴露这些消息，只有 ID **及消息内容** 都匹配才能去掉 native 投影；完整 inherited snapshots 仍保留一次。
+- 如果 API 改写 IDs、只暴露部分注入内容，或 native 消息恰好重复了一段 inherited 对话，无法可靠区分时 **fail closed**。不会按文本静默删除真正的 native turn；同一对话的不同 native turn IDs 在无 lineage 时仍保留。
+- 检查覆盖分组、跨 UI turns 拆分、重复 native ID 和冲突内容；未来不兼容的 API 投影需要适配后再继续，不假装支持未知 identity 规则。
+
 ## Tests / acceptance
 
 ```powershell
@@ -132,11 +165,13 @@ npm run build
 npm test
 npm run test:integration
 npm run test:acceptance
+npm run test:acceptance:lineage
 ```
 
 - Unit：归一化、过滤、排序、编译、真实 Inquirer keyboard checkbox、RPC 乱序/错误/超时/退出/坏协议、分页、注入失败安全边界。
 - Integration：真实 app-server 启动、列出已有 threads、只读已有 history；创建专用 fixture threads、注入、关闭进程并在新进程 resume。**不调用模型**，所以不声称证明模型看到的内容。
 - Acceptance：调用真实模型创建 10 个 source turns，读取并选择 Q1、Q3–Q7、Q9，新建并注入；关闭进程后 resume，执行 inclusion/exclusion 两个问题。默认 `gpt-5.5`；通过 `HISTORYSTAYS_TEST_MODEL` 可指定测试模型。会使用现有 Codex 配额并保留测试 threads，不删除 sessions。
+- Lineage acceptance：真实模型创建 A 的 6 个 turns，A → B 选择 A1/A3/A4/A5；在 B resume 后生成 2 个真实 native turns；跨进程读取 B 的 4 inherited + 2 native blocks，再混选 A3/A5/B2 创建 C。检查 C 的三项 facts、排除的 ORBIT/canary、持久化 provenance、A/B turns 不变。metadata 放在独立临时目录，位置保存在 gitignored `artifacts/lineage-acceptance.json` 中；测试后使用 CLI 查看时需设置该报告里的 `metadataRoot` 为 `HISTORYSTAYS_HOME`。
 
 Exclusion 使用每次随机生成的 `BANANA-<96-bit random>` canary，而非固定答案。它只写入被排除的 Q2；注入前检查所有选中消息没有泄漏该 canary。验收在独立空临时 cwd 中运行，禁用 memories、禁止工具，并在模型尝试工具调用时使测试失败。然后检查完整 inclusion、模型明确表示不知道 secret，以及 source turns 完全不变。报告写入 gitignored `artifacts/acceptance.json`，不记录 canary 值。
 
@@ -146,7 +181,7 @@ Exclusion 使用每次随机生成的 `BANANA-<96-bit random>` canary，而非�
 
 ## Current limitations
 
-- **注入的是 model-visible history，不创建对应的 UI turn events。** 本机 API 的 read/resume transcript 可能不显示注入的原始 messages，但真实模型在跨进程 resume 后能使用它们。后续新对话正常显示。再次从这种 thread 选择 turns 时，只能选择官方 turns API 返回的部分；v0.0.1 不修补展示历史。
+- **注入的是 model-visible history，不伪造 Codex UI turn events。** v0.0.2 利用自有 lineage 补全 HistoryStays 的 Virtual History，Codex TUI 本身仍不一定显示 inherited messages。v0.0.1 创建的旧 thread 没有 lineage，不能自动恢复当时的选择；没有 metadata 的 thread 仅能显示 native turns。丢失 metadata 也有同样限制，因此应备份它。
 - Source 当前在运行时只允许选择已经完成的 turns；读取是一个 snapshot，后续新增 turns 不会自动加入。
 - Archived threads 不在默认列表；只读 state DB 列表也不会修复缺失索引。
 - 纯文本 conversation-level 复制，非 lossless session cloning。选中回答若重复了未选 turn 的事实，仍会保留这些字面内容；不做语义去重或依赖分析。
@@ -156,4 +191,4 @@ Exclusion 使用每次随机生成的 `BANANA-<96-bit random>` canary，而非�
 
 ## Roadmap
 
-v0.0.1 只验证 immutable history + user-controlled context view。所有后续能力见 [ROADMAP.md](ROADMAP.md)。
+v0.0.1 验证 selective history，v0.0.2 只增加可持续分支的 Context Lineage。所有后续能力见 [ROADMAP.md](ROADMAP.md)。许可证尚待 owner 选择；当前未授予开源 license。
