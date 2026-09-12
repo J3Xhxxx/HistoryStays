@@ -60,3 +60,17 @@ test('server returning an ancestor ID never receives an injection', async () => 
   await assert.rejects(createSelectiveBranch(rpc, source('B', []), t.selected, t.store), /Safety invariant/);
   assert.deepEqual(calls, ['thread/start']); assert.equal(t.saved(), undefined);
 });
+test('selection and source are snapshotted before asynchronous metadata reads', async () => {
+  const t = setup();
+  const originalSource = source('B', []);
+  const expected = t.selected.filter(b => b.selected).sort((a, b) => a.chronology - b.chronology).map(b => structuredClone(b.messages));
+  t.store.read = async () => {
+    originalSource.id = 'changed-source';
+    for (const b of t.selected) { b.messages[0].text = 'changed-after-validation'; b.selected = false; }
+    return lineage();
+  };
+  await createSelectiveBranch(t.rpc, originalSource, t.selected, t.store);
+  const saved = parseRecord(t.saved(), 'C');
+  assert.equal(saved.sourceThreadId, 'B');
+  assert.deepEqual(saved.selectedBlocks.map(b => b.messages), expected);
+});

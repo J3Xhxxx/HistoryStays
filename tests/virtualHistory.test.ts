@@ -43,3 +43,8 @@ test('rewritten injection grouped or split across UI turns also fails closed', (
   const assistantOnly = { ...original, id: 'second', items: [original.items[1]] };
   assert.throws(() => reconstructHistory(source('B', [userOnly, assistantOnly]), lineage()), /Ambiguous/);
 });
+test('duplicate native turns with inconsistent completion or loading state fail closed', () => {
+  const completed = turn('B1');
+  assert.throws(() => reconstructHistory(source('B', [completed, { ...completed, status: 'inProgress' }]), lineage()), /Conflicting/);
+  assert.throws(() => reconstructHistory(source('B', [completed, { ...completed, itemsView: 'summary' }]), lineage()), /Conflicting/);
+});

@@ -43,7 +43,7 @@ export function reconstructHistory(source: Thread, metadata: LineageRecord | nul
       seenInjected.add(item.id); return false;
     });
     if (items.length !== raw.items.length && !items.some(i => i.type === 'userMessage' || i.type === 'agentMessage')) continue;
-    const signature = digest(items);
+    const signature = digest({ items, status: raw.status, itemsView: raw.itemsView, error: raw.error });
     if (seenNative.has(raw.id)) {
       if (seenNative.get(raw.id) !== signature) throw new Error('Conflicting duplicate native turn ID; refresh when the source is idle');
       continue;
