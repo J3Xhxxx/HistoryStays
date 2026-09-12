@@ -145,10 +145,12 @@ Schema v1 包含：`targetThreadId`、`sourceThreadId`（本次 selection source
 如果 Codex 注入成功但 metadata 写入失败，CLI 会明确区分这两个结果，并尝试把恢复快照写到系统临时目录，打印路径。不要重新创建/注入。修复数据目录权限/空间后，可从项目根目录运行以下**只导入 metadata** 的命令（将占位符替换为错误报告的恢复文件）：
 
 ```sh
-node --input-type=module -e 'import {readFile} from "node:fs/promises"; import {LineageStore} from "./dist/src/lineage/store.js"; const r=JSON.parse(await readFile(process.argv[1],"utf8")); await new LineageStore().write(r);' <recovery-file>
+npm start -- recover "<recovery-file>"
+# 已 npm link 时，也可使用：
+historystays recover "<recovery-file>"
 ```
 
-它会验证记录并拒绝覆盖已有 target metadata。对于损坏的既有记录，请停止 branching，从可信备份恢复，不要删除文件来绕过校验。恢复快照仍在内存且两个存储位置都失败时，会清楚报告无法自动恢复。进程若在注入与 metadata 发布之间崩溃，也可能留下没有 lineage 的 target；不能将其当成已经完成的分支操作。
+它会验证快照并恢复到当前 `HISTORYSTAYS_HOME`（未设置时使用默认目录）。命令不启动 Codex、不消耗模型配额，也不重新注入消息。同一快照重复或并发恢复可安全执行；已存在的完全相同记录会返回成功，不同或损坏的记录一律拒绝覆盖。仅使用可信的 HistoryStays 恢复快照：该命令不通过 Codex 验证历史注入是否发生。对于损坏的既有记录，请停止 branching，从可信备份恢复，不要删除文件来绕过校验。恢复快照仍在内存且两个存储位置都失败时，会清楚报告无法自动恢复。进程若在注入与 metadata 发布之间崩溃，也可能留下没有 lineage 的 target；不能将其当成已经完成的分支操作。
 
 ## Identity / deduplication contract
 
@@ -191,4 +193,4 @@ Exclusion 使用每次随机生成的 `BANANA-<96-bit random>` canary，而非�
 
 ## Roadmap
 
-v0.0.1 验证 selective history，v0.0.2 只增加可持续分支的 Context Lineage。所有后续能力见 [ROADMAP.md](ROADMAP.md)。许可证尚待 owner 选择；当前未授予开源 license。
+v0.0.1 验证 selective history，v0.0.2 增加可持续分支的 Context Lineage 及 metadata 恢复。所有后续能力见 [ROADMAP.md](ROADMAP.md)。本项目采用 [MIT License](LICENSE)。

@@ -4,6 +4,7 @@
 
 - v0.0.1: selective context for a new Codex thread; frozen at tag `v0.0.1`.
 - v0.0.2: Context Lineage snapshots, provenance-preserving ContextBlocks, Virtual History, inherited/native selection, A → B → C acceptance.
+- v0.0.2 hardening: consistent selection snapshots, state-aware duplicate checks, metadata-only `recover` command.
 
 ## Future — not implemented
 
@@ -21,7 +22,7 @@
 - 可选的只读 JSONL debug/fallback（仍不可修改原始 history）
 - 官方 UI history 与 injected model history 的可见性支持
 - 更多 Codex projection identity 适配、旧无 metadata 分支的显式迁移流程
-- Metadata 加密、备份/恢复的专用 CLI（目前使用普通本地文件和验证式导入）
+- Metadata 加密、自动备份及丢失快照的恢复流程（已有 metadata-only `recover` 命令）
 - Archived session 选择及更大规模的流式列表
 
 产品原则不变：The conversation is immutable history. Context is a user-controlled view over that history.

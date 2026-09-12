@@ -8,4 +8,4 @@ Keep source conversations immutable. Do not edit rollout files, delete sessions,
 
 Generated types are produced by `npm run generate`; never edit them by hand. Real-model tests must not run in public CI.
 
-No license has been selected by the owner. A LICENSE file will be added after that decision; this repository currently grants no open-source license.
+This project uses the [MIT License](LICENSE). Preserve the existing copyright and license notice.

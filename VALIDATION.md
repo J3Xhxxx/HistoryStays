@@ -1,5 +1,15 @@
 # Local validation
 
+## v0.0.2 reliability follow-up — 2026-09-12
+
+Build and 38 tests passed. Two new regression tests first reproduced selection mutation during an asynchronous metadata read and inconsistent completion/loading state across duplicate native turns; both now pass.
+
+Recovery tests cover validated import, sequential/concurrent idempotency, refusal to overwrite conflicting or corrupted records, malformed snapshots, and the real CLI with CODEX_BIN pointing to a nonexistent executable. Recovery works without starting Codex.
+
+The real no-model app-server integration also passed: source `01a093e0-0c0d-7ba1-b6b8-591c4d1fc531`, first target `01a093e0-18cc-7202-a2de-bfa8931081c0`, second target `01a093e0-257f-7ed2-99a8-82c61d7c0da7`. Source turns remained unchanged. Real-model acceptance was not rerun for this follow-up; no model quota was used. Prior inclusion/exclusion results remain documented below.
+
+Repository now includes the owner's MIT LICENSE and origin remote. Package metadata and current guidance have been aligned with that license; the historical release audit below records the earlier state.
+
 ## v0.0.2 Context Lineage
 
 2026-09-06, branch `feat/context-lineage`, developed after frozen `v0.0.1` (`8f3a49a`). Build and 31 unit tests passed. The no-model integration test also exercises persisted lineage and a second branch through the real app-server.

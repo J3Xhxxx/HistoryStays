@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Snapshot selection and source before asynchronous branch work so injected history and lineage stay consistent.
+- Reject duplicate turn IDs whose completion/loading state differs across pages.
+- Add `historystays recover <snapshot-file>` for validated, idempotent metadata recovery without starting Codex; reject conflicting or corrupted existing records.
+- Align package metadata and documentation with the repository's existing MIT license.
+
 ## 0.0.2
 
 - Versioned local lineage snapshots with checksums and atomic, no-replace publication.
