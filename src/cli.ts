@@ -8,10 +8,17 @@ import { formatSelection } from './core/contextSelection.js';
 import { checkbox, select, confirm } from '@inquirer/prompts';
 import { safeText as safe, blockCheckboxConfig, blockLabel } from './prompts.js';
 import { VERSION } from './version.js';
+import { recoverLineage } from './lineage/recover.js';
 
 async function main() {
   const command = process.argv[2];
-  if (command === '--help' || command === '-h') { console.log(`HistoryStays v${VERSION}\nContext version control for AI coding agents.\nUsage: historystays [list | read <thread-id>]\nNo arguments: select inherited/native context blocks with Space; Enter confirms.\nHISTORYSTAYS_HOME overrides the default ~/.historystays metadata directory.\nDEBUG=historystays:* enables metadata-only diagnostics.`); return; }
+  if (command === '--help' || command === '-h') { console.log(`HistoryStays v${VERSION}\nContext version control for AI coding agents.\nUsage: historystays [list | read <thread-id> | recover <snapshot-file>]\nNo arguments: select inherited/native context blocks with Space; Enter confirms.\nrecover: restore lineage metadata only; never inject or overwrite existing records.\nHISTORYSTAYS_HOME overrides the default ~/.historystays metadata directory.\nDEBUG=historystays:* enables metadata-only diagnostics.`); return; }
+  if (command === 'recover') {
+    if (!process.argv[3] || process.argv.length !== 4) throw new Error('Usage: historystays recover <snapshot-file>');
+    const result = await recoverLineage(process.argv[3]);
+    console.log(`${result.status === 'restored' ? '✓ Lineage restored' : '✓ Matching lineage already present'}\nTarget: ${safe(result.targetThreadId)}\nMetadata: ${safe(result.path)}\nNo Codex history was changed.`);
+    return;
+  }
   if (command && command !== 'list' && command !== 'read') throw new Error('Unknown command. Use --help.');
   if (command === 'read' && !process.argv[3]) throw new Error('Usage: historystays read <thread-id>');
   if (!command && (!process.stdin.isTTY || !process.stdout.isTTY)) throw new Error('Interactive selection requires a terminal. Use list or read <thread-id> for read-only output.');
