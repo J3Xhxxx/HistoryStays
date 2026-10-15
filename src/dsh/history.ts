@@ -1,0 +1,86 @@
+import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session';
+import type { AssistantProviderMetadata } from '@deepseek-ai/dsh-llm';
+import { digest, nativeBlock, type ContextBlock } from '../core/contextBlock.js';
+import type { ContextMessage, ContextTurn } from '../core/types.js';
+import { parseRecord, type LineageRecord } from '../lineage/schema.js';
+
+export const LINEAGE_EVENT = 'historystays/lineage';
+export interface DshMessage extends ContextMessage {
+  /** Only the original route, never provider-private replay state or reasoning. */
+  assistantSource?: Pick<AssistantProviderMetadata, 'provider' | 'model'>;
+}
+export interface DshSnapshot { session: SessionHeader; events: readonly SessionEvent[] }
+declare module '@deepseek-ai/dsh-session/types' {
+  interface SessionEventMap { 'historystays/lineage': LineageRecord }
+}
+export interface DshTurn extends ContextTurn { messageIds: string[]; messages: DshMessage[] }
+
+/** Read completed human conversations, not injected plugin prompts or tool results. */
+export function normalizeDsh(snapshot: DshSnapshot): DshTurn[] {
+  const turns: DshTurn[] = [];
+  let current: DshTurn | undefined;
+  let turnNumber: number | undefined;
+  const finish = () => {
+    if (!current) return;
+    current.userText = current.messages.filter(m => m.role === 'user').map(m => m.text).join('\n\n');
+    current.assistantText = current.messages.filter(m => m.role === 'assistant').map(m => m.text).join('\n\n');
+    if (!current.userText.trim()) current.issues.push('No usable user text');
+    if (!current.assistantText.trim()) current.issues.push('No assistant text');
+    if (current.messages[0]?.role !== 'user') current.issues.push('Turn does not begin with a user message');
+    turns.push(current); current = undefined;
+  };
+  for (const event of snapshot.events) {
+    if (event.type === 'turn/start') {
+      if (current) throw new Error('Malformed dsh history: overlapping turns');
+      turnNumber = event.data.turn;
+      current = { sourceThreadId: snapshot.session.id, turnId: `turn@${event.seq}`, index: turns.length,
+        messages: [], messageIds: [], userText: '', assistantText: '', selected: false, issues: [] };
+    } else if (event.type === 'turn/end') {
+      if (!current || event.data.turn !== turnNumber) throw new Error('Malformed dsh history: unmatched turn end');
+      if (event.data.reason.kind !== 'completed') current.issues.push(`Turn is ${event.data.reason.kind}`);
+      finish();
+    } else if (current && (event.type === 'user/message' || event.type === 'assistant/message')) {
+      // Replacements change the model surface; they are not new human transcript entries.
+      if (event.surfaceOp !== 'append') continue;
+      const message = event.type === 'user/message' ? event.data : event.data.message;
+      if (message.role === 'user' && message.source.kind !== 'user') continue;
+      if (event.type === 'assistant/message' && event.data.interrupted) current.issues.push('Assistant message was interrupted');
+      const text = message.content.filter(c => c.type === 'text').map(c => c.text).join('\n');
+      if (!text.trim()) continue;
+      const normalized: DshMessage = { role: message.role as 'user' | 'assistant', text };
+      if (message.source.kind === 'model') normalized.assistantSource = {
+        provider: message.source.provider, model: message.source.model,
+      };
+      current.messages.push(normalized); current.messageIds.push(message.id);
+    }
+  }
+  if (current) { current.issues.push('Turn is in progress'); finish(); }
+  return turns;
+}
+
+/** Seeds are visible in Harness history. Match exact message IDs, never text alone. */
+export function reconstructDsh(snapshot: DshSnapshot): ContextBlock[] {
+  const markers = snapshot.events.filter(e => e.type === LINEAGE_EVENT);
+  if (markers.length > 1) throw new Error('Multiple HistoryStays lineage records; refusing ambiguous history');
+  if (!markers.length && snapshot.session.id.startsWith('hsd_')) throw new Error('Missing HistoryStays lineage record');
+  const record = markers.length ? parseRecord(markers[0].data, snapshot.session.id) : null;
+  if (record && !record.compilerVersion.startsWith('dsh/')) throw new Error('Incompatible HistoryStays compiler');
+  const turns = normalizeDsh(snapshot);
+  const inherited = record?.selectedBlocks ?? [];
+  const allIds = new Set<string>();
+  for (const t of turns) for (const id of t.messageIds) {
+    if (allIds.has(id)) throw new Error('Duplicate dsh message identity');
+    allIds.add(id);
+  }
+  const blocks: ContextBlock[] = [];
+  // The recorded seed is a complete prefix. A partial/moved/replaced seed fails closed.
+  for (const [index, stored] of inherited.entries()) {
+    const t = turns[index];
+    if (!t || t.issues.length || digest(t.messageIds) !== digest(stored.injectedItemIds)
+      || digest(t.messages) !== stored.contentHash) throw new Error('HistoryStays seed/lineage mismatch; restore a trusted session backup');
+    blocks.push({ ...nativeBlock(t), id: stored.id, originThreadId: stored.originThreadId,
+      originTurnId: stored.originTurnId, originIndex: stored.originIndex, provenance: 'inherited' });
+  }
+  turns.slice(inherited.length).forEach((t, index) => blocks.push(nativeBlock({ ...t, index }, blocks.length)));
+  return blocks;
+}

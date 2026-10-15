@@ -1,6 +1,6 @@
 {
   "name": "historystays",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "private": true,
   "description": "Context version control for AI coding agents.",
   "type": "module",
@@ -14,7 +14,10 @@
     "test:integration": "tsx tests/integration.ts",
     "test:acceptance": "tsx tests/acceptance.ts",
     "generate": "codex app-server generate-ts --experimental --out generated",
-    "test:acceptance:lineage": "tsx tests/lineageAcceptance.ts"
+    "test:acceptance:lineage": "tsx tests/lineageAcceptance.ts",
+    "dsh:web": "npm run build && node scripts/dsh.mjs web",
+    "test:dsh:integration": "npm run build && node scripts/dsh.mjs integration",
+    "test:dsh:acceptance": "npm run build && node scripts/dsh.mjs acceptance"
   },
   "engines": {
     "node": ">=22.13.0"
@@ -23,10 +26,67 @@
     "@inquirer/prompts": "^8.7.1"
   },
   "devDependencies": {
+    "@deepseek-ai/cordis": "4.0.4",
+    "@deepseek-ai/dsh-agent": "0.2.0-rc.2",
+    "@deepseek-ai/dsh-commands": "0.2.0-rc.2",
+    "@deepseek-ai/dsh-llm": "0.2.0-rc.2",
+    "@deepseek-ai/dsh-session": "0.2.0-rc.2",
+    "@deepseek-ai/dsh-session-persistence": "0.2.0-rc.2",
+    "@deepseek-ai/dsh-session-query": "0.2.0-rc.2",
+    "@deepseek-ai/dsh-tools": "0.2.0-rc.2",
     "@inquirer/testing": "^3.3.12",
     "@types/node": "^26.4.1",
     "tsx": "^4.23.13",
     "typescript": "^7.0.2"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "main": "dist/src/dsh/plugin.js",
+  "files": [
+    "dist/src",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE",
+    "docs"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "4.0.4",
+    "@deepseek-ai/dsh-agent": "0.2.0-rc.2",
+    "@deepseek-ai/dsh-commands": "0.2.0-rc.2",
+    "@deepseek-ai/dsh-llm": "0.2.0-rc.2",
+    "@deepseek-ai/dsh-session": "0.2.0-rc.2",
+    "@deepseek-ai/dsh-session-persistence": "0.2.0-rc.2",
+    "@deepseek-ai/dsh-session-query": "0.2.0-rc.2",
+    "@deepseek-ai/dsh-tools": "0.2.0-rc.2"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-agent": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-commands": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-session": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-session-persistence": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-session-query": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    }
+  }
 }
