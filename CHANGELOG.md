@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.0.3 — Unreleased
+
+- DeepSeek Harness native plugin with `/historystays list`, `read`, and `branch` commands.
+- Compile arbitrary completed text turns into a new persistent Harness session using official APIs.
+- Preserve origins through log-only, versioned lineage events and exact seed identity checks.
+- Require a separate control conversation and fresh previews before branching.
+- Add local Harness integration and inexpensive Flash acceptance runners; keep Codex support.
+- Target desktop DSH 0.2.0-rc.2 with strict peers, protected empty system head, and explicit write-handle flush/close.
+- Detect desktop/global CLI version mismatch before testing; use a separate development profile.
 
 - Snapshot selection and source before asynchronous branch work so injected history and lineage stay consistent.
 - Reject duplicate turn IDs whose completion/loading state differs across pages.

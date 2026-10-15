@@ -6,7 +6,7 @@ Context version control for AI coding agents.
 
 History stays. Context changes.
 
-当前开发版本：**v0.0.2 — Context Lineage**。稳定技术验证版本保存在 Git tag `v0.0.1`。
+当前开发版本：**v0.0.3 — DeepSeek Harness plugin**。保留 Codex adapter；本轮优先在 Harness 中使用和验证。稳定技术验证版本保存在 Git tag `v0.0.1`。
 
 ```text
 Full conversation
@@ -16,7 +16,50 @@ Selected context
    Q1    Q3 Q4 Q5 Q6 Q7    Q9
 ```
 
-从本机 Codex conversation 中选择历史 turns，把其中的用户文本和最终回答编译为一个新 thread 的 model-visible history。完整 source history 保持不变。
+从本机 conversation 中选择历史 turns，把其中的用户文本和可见回答编译为一个新 session 的 model-visible history。完整 source history 保持不变。目前支持 DeepSeek Harness 和 Codex，二者使用各自的官方接口，不支持跨 provider 搬运会话。
+
+## 先试用 DeepSeek Harness
+
+需要 Node 22.13+、npm 和已配置 API 的 **dsh 0.2.0-rc.2**。不需要 Codex，也不需要 Astra。
+
+```powershell
+npm ci
+npm run dsh:web
+```
+
+脚本优先使用 Windows 桌面安装自带的同版本 runtime，在独立的 `historystays-dev` profile 临时加载插件并启动 Harness 自带的 Web 界面，打印本机地址。可通过 `HISTORYSTAYS_DSH_PROFILE` 指定其他非 desktop profile。`0.2` 的 desktop profile 专供 Electron 使用，不能由 CLI 启动；测试不修改模型或 API 配置。桌面插件安装方式见 [Harness 使用说明](docs/DEEPSEEK.md)。
+
+入口是 Harness 桌面版或 Web 版的聊天输入框，目前没有独立侧栏面板。在**单独新建的操作会话**中输入：
+
+```text
+/historystays help
+/historystays list
+/historystays read <源-session-id>
+/historystays branch <源-session-id> Q1,Q3-Q7,Q9
+```
+
+预览显示 `inherited` / `native` 和原始来源；按 Q 编号任意选择，顺序始终由历史决定。打开返回的新 session 即可继续对话；再从新 session 分支，形成 A → B → C。
+
+Harness 会记录斜杠命令的执行，因此不要在源会话中操作；插件拒绝将接收命令的会话作为源。命令返回的历史预览只记录在操作会话的非模型命令结果中。预览过期或源内容变化时，需要重新 `read`。
+
+```powershell
+npm test                         # 离线单元测试，包含两种 adapter
+npm run test:dsh:integration       # 真实 Harness，跨三个进程；无模型调用
+npm run test:dsh:acceptance        # 真实 DeepSeek Flash；约 5 次短调用
+```
+
+Harness 验收默认 `deepseek-flash`、reasoning `off`；使用 `HISTORYSTAYS_DSH_TEST_MODEL` / `HISTORYSTAYS_DSH_TEST_PROVIDER` 覆盖。拒绝 Astra、reasoner 和 Pro 路线，所有真实请求都经过模型白名单检查。与 Codex 的 `HISTORYSTAYS_TEST_MODEL=gpt-5.5` 独立，均不修改全局模型设置。
+
+```text
+Harness native event history + log-only HistoryStays lineage
+  → ContextBlock[] (inherited + native)
+  → selection → chronological validation
+  → Harness Context Compiler
+  → new persistent session (selected text + lineage event)
+  → resume / continue / branch again
+```
+
+`src/dsh` 使用官方 `sessionQuery`、`Session` 和 `sessionPersistence`。Lineage 是新 session 中的 `ignorable` 非模型事件，包含版本、校验和、origin 和 message-ID mapping；无需单独侧车文件。Harness 原生 seed 会出现在会话历史中，因此通过 ID 和内容校验复用一次，避免重复。以下章节保留 Codex adapter 的详细行为；Harness 的具体归一化、存储与限制见 [说明](docs/DEEPSEEK.md)。
 
 ## 为什么需要 selective context
 
@@ -25,7 +68,7 @@ Selected context
 
 **Selection controls inclusion, not ordering.**
 
-## 当前能力
+## Codex adapter 能力
 
 - 启动独立的本机 `codex app-server --stdio`，完成 initialize / initialized。
 - 分页列出所有 provider、各 source kind 的本地非 archived threads。
@@ -40,7 +83,7 @@ Selected context
 
 没有 Web UI、图形化 fork、摘要、token 优化、工具执行重放、跨会话 merge、数据库、Git/worktree 绑定、账号或云同步。未来想法统一放在 [ROADMAP.md](ROADMAP.md)。
 
-## Requirements
+## Codex adapter requirements
 
 - Node.js **22.13+**（或 24+）、npm。
 - 已安装、已登录的 Codex CLI；使用其现有认证，不需要把凭据交给本项目。
@@ -50,7 +93,7 @@ Selected context
 
 HistoryStays 使用用户现有 Codex 环境，产品不绑定某个模型，也不需要 Astra。真实 acceptance 默认使用已验证的 `gpt-5.5`，可通过 `HISTORYSTAYS_TEST_MODEL` 覆盖为适合测试的基础模型；测试拒绝 Astra。开发 Agent 的模型与产品运行模型、测试模型彼此独立。当前 CLI 仍为已验证的 0.146.1；不为测试改动全局模型配置或升级 CLI。
 
-## Installation
+## Codex CLI installation
 
 ```powershell
 cd HistoryStays
@@ -60,7 +103,7 @@ npm run build
 
 本地运行无需全局安装。可选 `npm link` 注册 `historystays` 命令。
 
-## Usage
+## Codex CLI usage
 
 ```powershell
 # 交互：session → checkbox → selected ranges → 创建确认
@@ -91,7 +134,7 @@ v0.0.2 的 `read` 和 checkbox 都使用 Virtual History。每个 block 显示 v
 
 例如 A → B 时选 A1、A3、A5，随后在 B 新增 B1、B2，B 的 Virtual History 为 A1、A3、A5、B1、B2；再选 A3、A5、B2 就创建只注入这三个 blocks 的 C。
 
-## Architecture
+## Codex architecture
 
 ```text
 Codex native history + HistoryStays lineage metadata
@@ -110,7 +153,7 @@ Codex native history + HistoryStays lineage metadata
 重新生成：`npm run generate`，等价于 `codex app-server generate-ts --experimental --out generated`。
 [官方 app-server 文档](https://learn.chatgpt.com/docs/app-server)说明注入项持久化并进入后续模型请求；本项目以本机生成协议和实际运行结果为准。
 
-## Normalization rules
+## Codex normalization rules
 
 | Codex item | v0.0.1 策略 |
 | --- | --- |
@@ -124,7 +167,7 @@ Codex native history + HistoryStays lineage metadata
 
 只有 completed 且完整加载的 turns 可选择。缺少可用 user 或 assistant 文本时禁用并解释原因；Compiler 再次校验。若同一 turn 有多个 user/assistant items，维持其相对顺序。归一化不会摘要或改写消息正文。
 
-## Safety / source immutability
+## Codex safety / source immutability
 
 Source 只用于 `thread/read` / `thread/turns/list`；不对它 resume、inject、rollback、archive、删除或写入。
 `thread/list` 使用 `useStateDbOnly: true` 避免触发 scan-and-repair。项目没有 JSONL parser，更没有直接修改 rollout/session 文件的代码。
@@ -132,7 +175,7 @@ Compiler 在创建新 thread 前完成验证；注入仅发送到刚创建且与
 
 如果注入失败，显示新 thread ID，说明可能为空或部分成功；不自动重试写入，也不删除它。超时意味着结果可能未知。所有错误默认给出简洁提示；debug 模式可显示调用栈，但不打印完整 RPC 消息。
 
-## Context Lineage storage
+## Codex Context Lineage storage
 
 默认路径通过 Node `os.homedir()` 得到：`~/.historystays/lineage/`，Windows 对应当前用户 home，不硬编码用户名。可设置 `HISTORYSTAYS_HOME` 改变应用数据根目录。每个 target 一份 JSON，文件名为 target ID 的 SHA-256，原始 ID 绝不直接用作路径。
 
@@ -152,7 +195,7 @@ historystays recover "<recovery-file>"
 
 它会验证快照并恢复到当前 `HISTORYSTAYS_HOME`（未设置时使用默认目录）。命令不启动 Codex、不消耗模型配额，也不重新注入消息。同一快照重复或并发恢复可安全执行；已存在的完全相同记录会返回成功，不同或损坏的记录一律拒绝覆盖。仅使用可信的 HistoryStays 恢复快照：该命令不通过 Codex 验证历史注入是否发生。对于损坏的既有记录，请停止 branching，从可信备份恢复，不要删除文件来绕过校验。恢复快照仍在内存且两个存储位置都失败时，会清楚报告无法自动恢复。进程若在注入与 metadata 发布之间崩溃，也可能留下没有 lineage 的 target；不能将其当成已经完成的分支操作。
 
-## Identity / deduplication contract
+## Codex identity / deduplication contract
 
 - Block ID = SHA-256(origin thread ID + origin turn ID)，同一个 origin 跨代不变。chronology 每次重建为 inherited 顺序 + native 顺序，互不混淆。
 - 本机 0.146.1 不把 injected items 显示为 UI turns。HistoryStays 给每条注入消息设置唯一 `msg_...` ID 并持久化 mapping。
@@ -160,7 +203,7 @@ historystays recover "<recovery-file>"
 - 如果 API 改写 IDs、只暴露部分注入内容，或 native 消息恰好重复了一段 inherited 对话，无法可靠区分时 **fail closed**。不会按文本静默删除真正的 native turn；同一对话的不同 native turn IDs 在无 lineage 时仍保留。
 - 检查覆盖分组、跨 UI turns 拆分、重复 native ID 和冲突内容；未来不兼容的 API 投影需要适配后再继续，不假装支持未知 identity 规则。
 
-## Tests / acceptance
+## Codex tests / acceptance
 
 ```powershell
 npm run build
@@ -181,7 +224,7 @@ Exclusion 使用每次随机生成的 `BANANA-<96-bit random>` canary，而非�
 
 手工验收：先运行 acceptance，使用其输出的新 ID 执行 `codex resume <id> -m gpt-5.5`，再询问 parser 设计和 temporary debug secret。应知道上述 7 项事实，不知道 secret。
 
-## Current limitations
+## Codex current limitations
 
 - **注入的是 model-visible history，不伪造 Codex UI turn events。** v0.0.2 利用自有 lineage 补全 HistoryStays 的 Virtual History，Codex TUI 本身仍不一定显示 inherited messages。v0.0.1 创建的旧 thread 没有 lineage，不能自动恢复当时的选择；没有 metadata 的 thread 仅能显示 native turns。丢失 metadata 也有同样限制，因此应备份它。
 - Source 当前在运行时只允许选择已经完成的 turns；读取是一个 snapshot，后续新增 turns 不会自动加入。
@@ -193,4 +236,4 @@ Exclusion 使用每次随机生成的 `BANANA-<96-bit random>` canary，而非�
 
 ## Roadmap
 
-v0.0.1 验证 selective history，v0.0.2 增加可持续分支的 Context Lineage 及 metadata 恢复。所有后续能力见 [ROADMAP.md](ROADMAP.md)。本项目采用 [MIT License](LICENSE)。
+v0.0.1 验证 selective history，v0.0.2 增加 Context Lineage 及 metadata 恢复，v0.0.3 接入 DeepSeek Harness 原生插件。所有后续能力见 [ROADMAP.md](ROADMAP.md)。本项目采用 [MIT License](LICENSE)。

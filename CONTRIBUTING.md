@@ -8,4 +8,6 @@ Keep source conversations immutable. Do not edit rollout files, delete sessions,
 
 Generated types are produced by `npm run generate`; never edit them by hand. Real-model tests must not run in public CI.
 
+Harness development uses pinned official 0.2.0-rc.2 package types as dev/peer dependencies. Run `npm run test:dsh:integration` against a configured local profile, then `npm run test:dsh:acceptance` for the Flash-only model check. Use `HISTORYSTAYS_DSH_PROFILE` and `HISTORYSTAYS_DSH_TEST_MODEL` / `HISTORYSTAYS_DSH_TEST_PROVIDER` for local overrides. Tests must keep reasoning off and reject Astra/Pro/reasoner routes. Do not load the test driver plugin into a user's ordinary running application; the runner owns isolated processes.
+
 This project uses the [MIT License](LICENSE). Preserve the existing copyright and license notice.

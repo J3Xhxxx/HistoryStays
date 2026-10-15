@@ -1,5 +1,21 @@
 # Local validation
 
+## v0.0.3 DeepSeek Harness — 2026-10-15
+
+Target runtime: **desktop DSH 0.2.0-rc.2**, launched through its bundled CLI into an independent `historystays-dev` profile. The unrelated globally installed CLI is 0.1.2-rc.1; it is not the final compatibility target and was not upgraded. Exact development/peer dependencies and a launcher version check prevent mixing the two. The plugin was reinstalled into the desktop profile using the bundled CLI after the final acceptance passed.
+
+Clean `npm ci`, TypeScript build, and 45 unit/regression tests passed. The real no-model integration passed across three fresh processes (create, resume/branch, verify), including command execution and persistence. Version 0.2 requires explicit write-handle flush/close and a protected system surface head; the compiler emits an empty head, without importing source system instructions.
+
+Real acceptance used **deepseek-official / deepseek-flash**, reasoning **off**, max output 300 tokens. Exactly **5 model calls** passed: two real native B turns and three C inclusion/exclusion questions. No Astra/Pro/reasoner calls, no global model/API configuration changes. A was a synthetic persisted fixture; B/C continuation used real agents. Tools were disabled in an empty temporary working directory.
+
+- A: `hs-test-a-c980e293-2ddf-4c27-94ca-2f79900af2bd`
+- B: `hsd_f85fd71f-da72-4547-a342-2bddb0165a02`
+- C: `hsd_8cc279bb-847d-411b-8c83-f0504dbca896`
+
+B reconstructed four inherited plus two native blocks. C selected A3/A5/B2 and knew recursive descent, source locations, and snapshot plus unit tests. It answered UNKNOWN for the omitted project codename and random canary. Assertions also checked actual outgoing conversation messages, exact origin thread/turn pairs, unchanged A/B hashes, and persisted C context in a third process.
+
+Reports: `artifacts/dsh-acceptance-d0bf3cb4-3366-4f1a-8f8b-728e31129fb1/` (gitignored). Test sessions are retained, not deleted. Desktop UI automation was denied permission, so this record does not claim a visual inspection of the native window. The shipped UI entry is `/historystays` in an ordinary Harness chat; no independent graphical panel is included.
+
 ## v0.0.2 reliability follow-up — 2026-09-12
 
 Build and 38 tests passed. Two new regression tests first reproduced selection mutation during an asynchronous metadata read and inconsistent completion/loading state across duplicate native turns; both now pass.
@@ -100,4 +116,3 @@ codex resume 01a0767a-7f89-7031-8b7e-867dd3e9fe11 -m gpt-5.5
 ```
 
 Tests create new test sessions and leave them intact. No source sessions or rollout files were edited or deleted.
-

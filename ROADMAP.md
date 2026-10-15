@@ -5,8 +5,12 @@
 - v0.0.1: selective context for a new Codex thread; frozen at tag `v0.0.1`.
 - v0.0.2: Context Lineage snapshots, provenance-preserving ContextBlocks, Virtual History, inherited/native selection, A → B → C acceptance.
 - v0.0.2 hardening: consistent selection snapshots, state-aware duplicate checks, metadata-only `recover` command.
+- v0.0.3: DeepSeek Harness native command plugin, selective session seeds and multi-generation lineage.
 
 ## Future — not implemented
+
+- Harness 原生 checkbox / context selection panel
+- 更多 Harness 版本与 provider 的兼容验证
 
 - Conversation DAG / Graph、fork visualization
 - Saved Context Sets、Pins、Tags、Notes、Bookmarks
