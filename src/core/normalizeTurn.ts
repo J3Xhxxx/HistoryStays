@@ -1,16 +1,6 @@
 import type { Turn } from '../../generated/v2/Turn';
-
-export interface ContextMessage { role: 'user' | 'assistant'; text: string }
-export interface ContextTurn {
-  sourceThreadId: string;
-  turnId: string;
-  index: number;
-  userText: string;
-  assistantText: string;
-  messages: ContextMessage[];
-  selected: boolean;
-  issues: string[];
-}
+import type { ContextMessage, ContextTurn } from './types.js';
+export type { ContextMessage, ContextTurn } from './types.js';
 
 export function normalizeTurn(sourceThreadId: string, turn: Turn, index: number): ContextTurn {
   if (!turn || typeof turn.id !== 'string' || !Array.isArray(turn.items)) throw new Error('Malformed turn response');

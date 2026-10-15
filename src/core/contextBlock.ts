@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import type { ContextMessage, ContextTurn } from './normalizeTurn.js';
+import type { ContextMessage, ContextTurn } from './types.js';
 import { compileContext } from './contextCompiler.js';
+import { validateContextSelection } from './contextValidation.js';
 
 /** A selectable unit; origin never changes when the block is inherited again. */
 export interface ContextBlock {
@@ -34,11 +35,16 @@ export function selectBlocks(blocks: ContextBlock[], ids: string[]): ContextBloc
   return blocks.map(b => ({ ...b, selected: selected.has(b.id) }));
 }
 export function compileBlocks(blocks: ContextBlock[]) {
+  return compileContext(validatedBlocks(blocks).map(asTurn));
+}
+const asTurn = (b: ContextBlock): ContextTurn => ({ sourceThreadId: b.sourceThreadId, turnId: b.id,
+  index: b.chronology, userText: b.userText, assistantText: b.assistantText,
+  messages: b.messages, issues: b.issues, selected: b.selected });
+
+export function validatedBlocks(blocks: ContextBlock[]): ContextBlock[] {
   for (const b of blocks.filter(b => b.selected)) {
     if (b.id !== blockId(b.originThreadId, b.originTurnId) || !b.originThreadId || !b.originTurnId || !Number.isSafeInteger(b.originIndex) || b.originIndex < 0) throw new Error('Invalid context block identity');
   }
-  // Reuse the v0.0.1 compiler's validated, generated Responses message boundary.
-  return compileContext(blocks.map(b => ({ sourceThreadId: b.sourceThreadId, turnId: b.id,
-    index: b.chronology, userText: b.userText, assistantText: b.assistantText,
-    messages: b.messages, issues: b.issues, selected: b.selected })));
+  validateContextSelection(blocks.map(asTurn));
+  return blocks.filter(b => b.selected).sort((a, b) => a.chronology - b.chronology);
 }
