@@ -10,4 +10,10 @@ Generated types are produced by `npm run generate`; never edit them by hand. Rea
 
 Harness development uses pinned official 0.2.0-rc.2 package types as dev/peer dependencies. Run `npm run test:dsh:integration` against a configured local profile, then `npm run test:dsh:acceptance` for the Flash-only model check. Use `HISTORYSTAYS_DSH_PROFILE` and `HISTORYSTAYS_DSH_TEST_MODEL` / `HISTORYSTAYS_DSH_TEST_PROVIDER` for local overrides. Tests must keep reasoning off and reject Astra/Pro/reasoner routes. Do not load the test driver plugin into a user's ordinary running application; the runner owns isolated processes.
 
+`npm run build` checks host and browser TypeScript, then bundles the native client. Keep Harness React and UI primitives external so the panel uses the host runtime. Register UI through official slots and send operations through the authenticated Typert bridge; never call host persistence directly from the browser. Keep the DTO boundary free of SDK internals and do not render conversation text as executable HTML.
+
+The Cordis loader/include/group development packages are pinned to the Cordis 4.0.4 generation used by this Harness version. Newer transitive releases can require a different Cordis generation even when the DSH packages are pinned. Update these together with the target runtime and rerun a clean install plus `npm ls --all`.
+
+Use `npm run dsh:web` for visual development in the independent profile. Check sidebar discoverability, keyboard checkbox selection, expanded messages, selected-only chronology, empty/error states, and creation followed by session navigation. Repeated clicks must not create duplicate sessions. Graphical operations must leave the source unchanged; slash-command testing still requires a separate control conversation. Record actual checks in `VALIDATION.md`, and keep screenshots/reports out of Git. A client manifest change requires refreshing the installed bundle and reloading the UI.
+
 This project uses the [MIT License](LICENSE). Preserve the existing copyright and license notice.

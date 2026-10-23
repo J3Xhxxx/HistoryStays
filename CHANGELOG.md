@@ -1,6 +1,16 @@
 # Changelog
 
-## 0.0.3 — Unreleased
+## 0.0.4 — Unreleased
+
+- Add a native HistoryStays sidebar entry and global Harness main panel, available without an active chat.
+- Search sessions, select turns with checkboxes, expand visible messages, inspect inherited/native provenance, and preview selected context in chronology.
+- Create a selective session, refresh the Harness directory, and open it for continuation.
+- Use the official authenticated Typert Remote bridge with owner-bound, expiring previews and duplicate-request protection.
+- Reject stale sources and consumed previews; preserve target IDs after ambiguous writes without automatic reinjection.
+- Recover lost creation responses through an explicit read-only result lookup without starting another branch.
+- Reuse Harness React 18 and UI primitives; retain slash commands as a fallback with their separate-control-session requirement.
+
+## 0.0.3
 
 - DeepSeek Harness native plugin with `/historystays list`, `read`, and `branch` commands.
 - Compile arbitrary completed text turns into a new persistent Harness session using official APIs.

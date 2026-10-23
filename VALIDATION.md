@@ -1,5 +1,29 @@
 # Local validation
 
+## v0.0.4 graphical context selector — 2026-10-24
+
+Target: the installed desktop DSH **0.2.0-rc.2** runtime, launched with its official bundled CLI into the independent `historystays-dev` Web profile. The native client uses the same official slots, sidebar, React 18, components and authenticated transport as Harness. The Electron desktop window was not visually automated; the browser results below are from the real Harness Web host, not a mock UI.
+
+Clean `npm ci`, host/client TypeScript compilation, browser bundle build and **62 unit/regression tests** passed. `npm ls --all` reported no dependency problems; npm audit reported zero vulnerabilities. The original Codex CLI help still runs as HistoryStays v0.0.4. The package dry run contains `dist/client.js` and excludes tests, local reports and screenshots.
+
+Real no-model integration passed in three fresh processes through the selector Remote methods: listing, preview, reverse-order selection, repeated identical request deduplication, read-only result recovery, persisted lineage and restart/resume. Final local report: `artifacts/dsh-integration-3f436f1a-053a-41df-b189-a9d7ceed6bfb/`.
+
+Real-model acceptance passed using **deepseek-official / deepseek-flash**, reasoning **off**, max output 300 tokens, exactly **five** short model calls. It creates two native turns in B and asks three inclusion/exclusion questions in C. No Astra/Pro/reasoner route or global model/API configuration changes were used.
+
+- A: `hs-test-a-0a8833a1-d19a-4bf1-89e1-d4d534b3e2d6`
+- B: `hsd_4b688921-0ce5-4b28-bb9d-bf7c102fe39c`
+- C: `hsd_746d7982-87e5-42da-bcfa-1bcf16654848`
+
+B reconstructed four inherited and two native blocks. C selected A3/A5/B2 and knew recursive descent, source locations, and snapshot plus unit tests. Both omitted project codename and random canary questions returned UNKNOWN. Assertions checked outgoing conversation messages, exact origin thread/turn pairs, unchanged A/B hashes and C resume in a third process. Report: `artifacts/dsh-acceptance-5e9415f4-c36a-4e9d-93f3-6a31141aae39/`. A is a synthetic fixture saved with the official Session API; all B/C answers are real model turns. Test sessions are retained.
+
+Playwright exercised the real native panel: discoverable sidebar entry without an active chat, title/ID search, expanded answers, inherited/native labels, reverse checkbox order, selected-only preview and creation. On the existing acceptance B fixture, clicks Q5 → Q3 → Q1 displayed Q1 → Q3 → Q5 and created `hsd_88aa0c74-7298-4400-bd23-8a0920a895cd`. The client refreshed the session directory and automatically opened its three selected Q/A pairs with a usable chat composer. Reading that target again showed three inherited blocks with original provenance. Screenshots at 1440×1000 and 460×900 showed usable wide/narrow layouts; browser console reported zero errors/warnings. Screenshots are local under `output/playwright/` and ignored by Git.
+
+Two issues found during real testing were fixed: opening a new target requires refreshing the client session directory first; the isolated test-driver package needs a version for the official DeepSeek package-inventory request extension. Neither fix changes source session data or credentials.
+
+A further browser fault test forwarded the create request to the real server, then aborted only the response. The panel kept creation disabled and displayed the explicit read-only result lookup. That lookup recovered the existing target and its Open button entered the correct one-turn chat. The only browser console error in this test was the deliberately aborted create request. Unit coverage additionally asserts `create → result` invokes branch exactly once and unknown/expired result queries never start writes. The normal flow had no browser errors.
+
+The completed package was refreshed in the desktop profile using the installed runtime's official `plugin --profile desktop add` command. It remains a local checkout link. Refresh/reopen the desktop UI to load the new client entry; installation success is not a claim of Electron visual verification. No tag or remote release was created for this development version.
+
 ## v0.0.3 DeepSeek Harness — 2026-10-15
 
 Target runtime: **desktop DSH 0.2.0-rc.2**, launched through its bundled CLI into an independent `historystays-dev` profile. The unrelated globally installed CLI is 0.1.2-rc.1; it is not the final compatibility target and was not upgraded. Exact development/peer dependencies and a launcher version check prevent mixing the two. The plugin was reinstalled into the desktop profile using the bundled CLI after the final acceptance passed.

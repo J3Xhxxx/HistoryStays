@@ -6,10 +6,10 @@
 - v0.0.2: Context Lineage snapshots, provenance-preserving ContextBlocks, Virtual History, inherited/native selection, A → B → C acceptance.
 - v0.0.2 hardening: consistent selection snapshots, state-aware duplicate checks, metadata-only `recover` command.
 - v0.0.3: DeepSeek Harness native command plugin, selective session seeds and multi-generation lineage.
+- v0.0.4: Harness 原生侧栏入口和可视化上下文选择面板；搜索会话、勾选问答、查看来源、预览已选内容并打开新会话。
 
 ## Future — not implemented
 
-- Harness 原生 checkbox / context selection panel
 - 更多 Harness 版本与 provider 的兼容验证
 
 - Conversation DAG / Graph、fork visualization
@@ -19,7 +19,7 @@
 - Token estimation / optimization、summarization、context diff
 - Cross-session merge
 - Repository-state binding、Git commit/worktree integration
-- VS Code extension、Web/React UI
+- VS Code extension、独立 Web 应用
 - Multi-agent support
 - Claude Code / Gemini / OpenCode adapters
 - 数据库、云同步、用户账号系统

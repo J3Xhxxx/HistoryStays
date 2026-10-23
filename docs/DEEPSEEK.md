@@ -1,6 +1,6 @@
-# DeepSeek Harness — v0.0.3
+# DeepSeek Harness — v0.0.4
 
-HistoryStays 是普通 Cordis 插件，通过 Harness 的 human-command registry 提供 `/historystays`。使用本机 0.2.0-rc.2 官方类型，没有直接读写 session 文件，也不需要启动 Codex。
+HistoryStays 是普通 Cordis 插件，在 Harness 左侧栏提供可视化上下文选择面板，并保留 `/historystays` 命令。使用本机 0.2.0-rc.2 官方类型，没有直接读写 session 文件，也不需要启动 Codex。
 
 ## 启动与安装
 
@@ -21,11 +21,28 @@ dsh plugin --profile desktop add /absolute/path/to/HistoryStays
 
 先确认这条 `dsh` 来自桌面版配套 CLI、`dsh --version` 为 `0.2.0-rc.2`。全局 npm CLI 可能是另一个版本。本机已使用桌面版配套 CLI 完成安装；原有全局 0.1 CLI 未升级。`0.2` 明确禁止通过 CLI boot desktop profile，独立调试应使用 `historystays-dev`。
 
-这是官方 bundle 安装方式，包内 `cordis.patch.yml` 注册插件。安装后重新打开该 profile 的界面或刷新插件状态。仅启动独立调试窗口不会自动给其他已打开的窗口安装插件。本项目仍为本地开发包，未发布到 npm。peerDependencies 严格对应已验证版本；遇到不兼容提示，应适配并测试对应协议，不能只放宽 semver 范围。
+这是官方 bundle 安装方式，包内 `cordis.patch.yml` 注册服务端插件，package manifest 的 `dsh.client` 声明客户端入口。从 0.0.3 升级时，需让插件管理器重新加载 bundle manifest（必要时重新安装本地 bundle），然后刷新或重新打开 DSH 界面。仅重新构建文件不足以让旧 manifest 发现新增面板。
 
-## 交互
+仅启动独立调试窗口不会自动给其他已打开的窗口安装插件。本项目仍为本地开发包，未发布到 npm。peerDependencies 严格对应已验证版本；遇到不兼容提示，应适配并测试对应协议，不能只放宽 semver 范围。
 
-入口就是 DSH 桌面版的聊天输入框：新建一个操作会话，输入并发送 `/historystays help`。命令结果会显示在聊天区域。目前没有名为 HistoryStays 的侧栏按钮、独立页面或 checkbox 图形面板；插件管理页仅用于检查插件是否加载。
+## 可视化入口
+
+在 DSH 桌面版或 Web 版**左侧栏点击 HistoryStays**。侧栏收起时显示分支图标，展开后显示名称。它是全局主面板，不需要当前已有活动聊天；插件管理页用于检查插件是否已加载。
+
+1. 在会话列表按标题或 ID 搜索，点击源会话。
+2. 勾选 Q 编号对应的问答；不可用项显示原因并禁用。
+3. 展开完整问答，查看 `inherited` / `native` 和原始会话、turn 来源。
+4. 点击“仅看已选”检查保留内容。底部按历史顺序显示 Q 编号，点击顺序不会改变 chronology。
+5. 点击“创建并打开新会话”。插件先刷新 Harness 会话目录，再打开持久化成功的新会话。
+6. 在新会话继续对话后，再从面板读取它，可混选继承和本会话内容，继续创建下一代。
+
+这条图形操作路径不执行聊天命令，因此不需要专门的操作会话，也不向 source 写入命令记录。如果新会话创建成功但自动导航失败，使用“打开新会话”按钮重试导航，不要再次创建。
+
+如果创建时连接中断，面板保留本次请求身份并提供“查询上次创建结果”。它只查询服务端已记录的结果，不会重新执行创建或注入，也不会自动轮询。查询成功后可打开返回的目标会话；明确的持久化错误仍显示目标 ID 供检查。重新读取源会话不会清除这条未确认结果提示。
+
+## 备用斜杠命令
+
+在聊天输入框发送 `/historystays help` 查看命令。此路径仍需单独的操作会话：
 
 1. 在 Harness 新建一个操作会话。不要把它当作待筛选的 source。
 2. `/historystays list` 列出 session IDs。
@@ -34,9 +51,19 @@ dsh plugin --profile desktop add /absolute/path/to/HistoryStays
 5. 在 Harness 历史列表找到返回的 `hsd_...` ID，打开继续对话；必要时刷新列表。
 6. 回到操作会话，read 新 ID，选择 inherited/native 混合内容，再创建下一代。
 
-预览有效期 30 分钟。source 在预览后改变时拒绝写入，要求重新读取。分支命令本身就是明确创建操作，不另加确认轮次。写入结果不明确时报告目标 ID，不自动重试或删除任何会话。
+两种入口的预览有效期均为 30 分钟。source 在预览后改变时拒绝写入，要求重新读取。分支命令或面板创建按钮就是明确创建操作，不另加确认轮次。写入结果不明确时报告目标 ID，不自动重试或删除任何会话。
 
 **命令记录边界**：Harness 的 registry 在执行任何斜杠命令前后记录 `command/run` / `command/done`。这些不进入模型历史，但会改变接收命令的日志。HistoryStays 因此要求单独的操作会话；误在源会话执行命令时，Harness 已经记录命令，插件不能撤销。插件自身不向 source append、resume、archive 或 rollback。
+
+## 面板与服务端边界
+
+面板通过 Harness 官方 `slots` 和 sidebar 注册接口加载，复用宿主 React 18、主题和 UI primitives。构建产物 `dist/client.js` 由 Harness 客户端模块加载器载入，无需独立 Web 服务或第二个 React runtime。
+
+浏览器只接收 session 列表、可见消息文本和 provenance DTO。官方认证 Typert Remote bridge 将请求交给服务端 selector；预览 token 由服务端生成，绑定当前 operator peer、源快照 revision 和允许选择的 block IDs。浏览器不能上传任意 history 作为编译输入。
+
+创建时消耗预览并重新校验源快照。同一请求 ID 与同一选择的并发提交共享同一个结果，包括结果不明确的失败；不同请求不能重新使用已消耗的预览。预览缓存有数量上限和过期时间，只保留身份与校验信息，不缓存消息正文。刷新连接或插件后，失效预览需要重新读取。
+
+只读 `result` endpoint 按同一 operator、preview ID 和 request ID 查找已开始的执行，不存在的请求不会被执行。结果查询也受预览有效期限制；过期、缓存被淘汰或服务端重启后可能返回“结果未知”。**查不到结果不代表没有创建，不能据此认定重新创建是安全的。** 此时先刷新 Harness 会话列表检查目标。请求身份只保留在当前面板内存中，整页刷新或关闭面板后应直接从会话列表核对。
 
 ## 归一化与 lineage
 
@@ -56,7 +83,7 @@ Lineage schema v1 复用 HistoryStays 的校验和与 origin 模型，以 `histo
 
 ## 验证
 
-`npm test` 不调用模型。`npm run test:dsh:integration` 启动三个独立 Harness 进程，测试真实命令注册、session listing/read、分支、持久化和重启恢复。验收测试再增加真实 B turns 和 C 问答。
+`npm test` 不调用模型，包含 selector 的 owner/过期/失效选择校验、重复提交、未知写入结果和 RPC 边界。`npm run test:dsh:integration` 启动三个独立 Harness 进程，测试 session listing/read、分支、持久化和重启恢复。验收测试再增加真实 B turns 和 C 问答。具体运行结果记录在 [VALIDATION.md](../VALIDATION.md)。
 
 ```powershell
 $env:HISTORYSTAYS_DSH_TEST_MODEL = 'deepseek-flash'
@@ -69,9 +96,10 @@ npm run test:dsh:acceptance
 
 验收禁用测试 agent 的工具访问，在空临时目录运行，固定 reasoning=off、短输出上限；全进程请求拦截器拒绝非指定 route/model。测试 overlay 禁用自动标题模型，避免附带调用。Astra、reasoner、Pro 不允许作为自动验收模型。结果写到被 git 忽略的 `artifacts/dsh-*`；随机 canary 只在测试 session 和本地测试状态中。测试 sessions 保留，不自动删除。
 
+手工界面检查：在没有活动聊天时打开面板，搜索专用测试会话，按逆序勾选两项，展开内容并切换“仅看已选”，确认预览仍按 chronology 排列。创建后应直接进入新会话；再打开面板读取新会话，确认 inherited 来源未变化。零选择、不可用 turn 和过期/变化的源都不应触发创建。
+
 ## 当前限制
 
-- 当前选择界面是 Harness 原生命令加 Q 范围，尚无 Harness checkbox 面板；Codex CLI checkbox 保留。
 - 已按桌面版 dsh 0.2.0-rc.2 的公开接口验证，升级后需要重跑 integration/acceptance；不声明兼容旧 0.1 runtime。
 - 仅 conversation text，不是工具、附件或仓库状态的完整克隆。
 - 被选中的回答若提到了被排除事实，字面内容仍会保留；不会做语义擦除。

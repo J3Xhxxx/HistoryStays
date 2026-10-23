@@ -6,7 +6,7 @@ Context version control for AI coding agents.
 
 History stays. Context changes.
 
-当前开发版本：**v0.0.3 — DeepSeek Harness plugin**。保留 Codex adapter；本轮优先在 Harness 中使用和验证。稳定技术验证版本保存在 Git tag `v0.0.1`。
+当前开发版本：**v0.0.4 — DeepSeek Harness 可视化上下文选择**。保留 Codex adapter；本轮优先在 Harness 中使用和验证。稳定技术验证版本保存在 Git tag `v0.0.1`。
 
 ```text
 Full conversation
@@ -29,7 +29,16 @@ npm run dsh:web
 
 脚本优先使用 Windows 桌面安装自带的同版本 runtime，在独立的 `historystays-dev` profile 临时加载插件并启动 Harness 自带的 Web 界面，打印本机地址。可通过 `HISTORYSTAYS_DSH_PROFILE` 指定其他非 desktop profile。`0.2` 的 desktop profile 专供 Electron 使用，不能由 CLI 启动；测试不修改模型或 API 配置。桌面插件安装方式见 [Harness 使用说明](docs/DEEPSEEK.md)。
 
-入口是 Harness 桌面版或 Web 版的聊天输入框，目前没有独立侧栏面板。在**单独新建的操作会话**中输入：
+在 Harness 左侧栏点击 **HistoryStays**。侧栏收起时显示分支图标，展开侧栏可看到名称；不需要先打开聊天。
+
+1. 搜索并选择源会话。
+2. 勾选要保留的问答；展开完整内容，查看 `inherited` / `native` 和原始来源。
+3. 用“仅看已选”检查内容，底部始终按历史顺序显示选择结果。
+4. 点击“创建并打开新会话”，在新会话中继续工作；它也可以再次作为源，形成 A → B → C。
+
+图形面板通过 Harness 的官方认证连接操作，无需单独的操作会话，也不会把选择操作记入源对话。预览有效期为 30 分钟；源内容变化后必须重新读取。同一次创建请求的重复提交不会重复注入。
+
+保留斜杠命令作为备用入口；使用它时仍需在**单独新建的操作会话**中输入：
 
 ```text
 /historystays help
@@ -38,9 +47,7 @@ npm run dsh:web
 /historystays branch <源-session-id> Q1,Q3-Q7,Q9
 ```
 
-预览显示 `inherited` / `native` 和原始来源；按 Q 编号任意选择，顺序始终由历史决定。打开返回的新 session 即可继续对话；再从新 session 分支，形成 A → B → C。
-
-Harness 会记录斜杠命令的执行，因此不要在源会话中操作；插件拒绝将接收命令的会话作为源。命令返回的历史预览只记录在操作会话的非模型命令结果中。预览过期或源内容变化时，需要重新 `read`。
+Harness 会记录斜杠命令的执行，因此不要在源会话中运行这些命令；插件拒绝将接收命令的会话作为源。图形面板不经过该命令记录路径。
 
 ```powershell
 npm test                         # 离线单元测试，包含两种 adapter
@@ -53,13 +60,14 @@ Harness 验收默认 `deepseek-flash`、reasoning `off`；使用 `HISTORYSTAYS_D
 ```text
 Harness native event history + log-only HistoryStays lineage
   → ContextBlock[] (inherited + native)
-  → selection → chronological validation
+  → native HistoryStays panel → authenticated Typert RPC
+  → server-issued preview → selection → chronological validation
   → Harness Context Compiler
   → new persistent session (selected text + lineage event)
-  → resume / continue / branch again
+  → refresh session directory → open / continue / branch again
 ```
 
-`src/dsh` 使用官方 `sessionQuery`、`Session` 和 `sessionPersistence`。Lineage 是新 session 中的 `ignorable` 非模型事件，包含版本、校验和、origin 和 message-ID mapping；无需单独侧车文件。Harness 原生 seed 会出现在会话历史中，因此通过 ID 和内容校验复用一次，避免重复。以下章节保留 Codex adapter 的详细行为；Harness 的具体归一化、存储与限制见 [说明](docs/DEEPSEEK.md)。
+`src/client` 使用 Harness 的原生布局、组件和宿主 React 18，在全局主面板展示选择器。`src/dsh` 使用官方 `sessionQuery`、`Session` 和 `sessionPersistence`。Lineage 是新 session 中的 `ignorable` 非模型事件，包含版本、校验和、origin 和 message-ID mapping；无需单独侧车文件。Harness 原生 seed 会出现在会话历史中，因此通过 ID 和内容校验复用一次，避免重复。以下章节保留 Codex adapter 的详细行为；Harness 的具体归一化、存储与限制见 [说明](docs/DEEPSEEK.md)。
 
 ## 为什么需要 selective context
 
@@ -81,7 +89,7 @@ Harness native event history + log-only HistoryStays lineage
 
 ## 当前不做
 
-没有 Web UI、图形化 fork、摘要、token 优化、工具执行重放、跨会话 merge、数据库、Git/worktree 绑定、账号或云同步。未来想法统一放在 [ROADMAP.md](ROADMAP.md)。
+没有会话图谱、摘要、token 优化、工具执行重放、跨会话 merge、数据库、Git/worktree 绑定、账号或云同步。可视化选择器嵌入 Harness，不单独部署 Web 应用。未来想法统一放在 [ROADMAP.md](ROADMAP.md)。
 
 ## Codex adapter requirements
 
@@ -236,4 +244,4 @@ Exclusion 使用每次随机生成的 `BANANA-<96-bit random>` canary，而非�
 
 ## Roadmap
 
-v0.0.1 验证 selective history，v0.0.2 增加 Context Lineage 及 metadata 恢复，v0.0.3 接入 DeepSeek Harness 原生插件。所有后续能力见 [ROADMAP.md](ROADMAP.md)。本项目采用 [MIT License](LICENSE)。
+v0.0.1 验证 selective history，v0.0.2 增加 Context Lineage 及 metadata 恢复，v0.0.3 接入 DeepSeek Harness 原生命令，v0.0.4 增加原生可视化选择面板。所有后续能力见 [ROADMAP.md](ROADMAP.md)。本项目采用 [MIT License](LICENSE)。
