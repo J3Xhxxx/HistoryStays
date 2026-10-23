@@ -10,13 +10,19 @@ import { createUserMessage, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import '@deepseek-ai/dsh-agent';
 import '@deepseek-ai/dsh-tools';
 import { HistoryStaysDsh } from '../src/dsh/service.js';
+import { LINEAGE_EVENT } from '../src/dsh/history.js';
+import type { SelectorRpcResult } from '../src/dsh/selectorRpc.js';
 import { digest } from '../src/core/contextBlock.js';
 import { dshFixture } from './dshFixture.js';
 
 export const name = 'historystays-test';
-export const inject = ['sessions', 'sessionQuery', 'sessionPersistence', 'agents', 'commands', 'llm', 'tools'];
+export const inject = ['sessions', 'sessionQuery', 'sessionPersistence', 'agents', 'commands', 'llm', 'tools', 'historyStaysSelector'];
 interface Config { phase: 'setup' | 'resume' | 'verify'; statePath: string; reportPath: string; acceptance: boolean }
 interface State { a: string; b: string; c?: string; aHash: string; bHash?: string; cMessagesHash?: string; canary: string }
+function selectorValue<T>(result: SelectorRpcResult<T>): T {
+  if (!result.ok) throw new Error(`Selector ${result.error.code}: ${result.error.message}`);
+  return result.value;
+}
 export function apply(ctx: Context, config: Config) {
   console.log(`HISTORYSTAYS: ${config.phase} services ready; providers: ${ctx.llm.listProviders().map(p => p.id).join(', ') || '(none)'}`);
   // All calls (including incidental plugin calls) must use the explicit inexpensive route.
@@ -24,7 +30,7 @@ export function apply(ctx: Context, config: Config) {
   const model = process.env.HISTORYSTAYS_DSH_TEST_MODEL || 'deepseek-flash';
   const calls: { model: string; messages: unknown }[] = [];
   ctx.on('llm/stream', async function* (options, next) {
-    if (!config.acceptance || /astra|reasoner|(?:^|-)pro(?:-|$)/i.test(model)
+    if (!config.acceptance || calls.length >= 5 || /astra|reasoner|(?:^|-)pro(?:-|$)/i.test(model)
       || options.provider !== provider || options.model !== model || options.reasoningEffort !== 'off') {
       throw new Error(`HistoryStays test rejected model route ${options.provider}/${options.model}, reasoning=${options.reasoningEffort}`);
     }
@@ -63,7 +69,8 @@ export function apply(ctx: Context, config: Config) {
       try { await handle.append(a.snapshotEvents()); await handle.flush(); }
       finally { await handle.close(); }
       const initial = await service.read(a.id);
-      assert((await service.list()).some(s => s.header.id === a.id));
+      const listed = selectorValue(await ctx.historyStaysSelector.list({}, new AbortController().signal));
+      assert(listed.some(s => s.id === a.id), 'Source must be available to the graphical session list');
       assert.equal(initial.blocks.length, 6);
       const control = await ctx.agents.create({ sessionId: SessionId(`hs-test-control-${randomUUID()}`), meta: { cwd }, agentOptions, setup });
       try {
@@ -72,9 +79,22 @@ export function apply(ctx: Context, config: Config) {
           assert.equal(result?.result.kind, 'success', result?.result.text ?? 'Command was not registered');
           return result!.result.text!;
         };
+        await exec('/historystays help');
         await exec(`/historystays read ${a.id}`);
-        const output = await exec(`/historystays branch ${a.id} Q5,Q3,Q1,Q4`);
-        const b = output.match(/New: (hsd_[\w-]+)/)?.[1]; assert(b, 'Command must return target ID');
+        // These are the exact request objects used inside the browser Remote args.
+        // Native transport framing/authentication is covered by the browser test.
+        const preview = selectorValue(await ctx.historyStaysSelector.preview({ sourceId: a.id }, new AbortController().signal));
+        assert.deepEqual(preview.blocks.map(b => b.id), initial.blocks.map(b => b.id));
+        const request = { previewId: preview.previewId, selectedIds: [5, 3, 1, 4].map(i => preview.blocks[i].id), requestId: randomUUID() };
+        const created = selectorValue(await ctx.historyStaysSelector.create(request, new AbortController().signal));
+        assert.deepEqual(created.selectedChronology, [1, 3, 4, 5]);
+        // A repeated button request returns the same target, never another branch.
+        assert.deepEqual(selectorValue(await ctx.historyStaysSelector.create(request, new AbortController().signal)), created);
+        // A lost client response can be recovered with a read-only result query.
+        assert.deepEqual(selectorValue(await ctx.historyStaysSelector.result({ previewId: request.previewId,
+          requestId: request.requestId }, new AbortController().signal)), created);
+        const b = created.targetId;
+        assert.match(b, /^hsd_/);
         const view = await service.read(b);
         assert.deepEqual(view.blocks.map(b => b.originIndex), [1, 3, 4, 5]);
         assert(!JSON.stringify(view.source).includes(canary));
@@ -100,13 +120,20 @@ export function apply(ctx: Context, config: Config) {
         }
         const b = await service.read(state.b);
         assert.deepEqual(b.blocks.map(b => b.provenance), config.acceptance ? ['inherited', 'inherited', 'inherited', 'inherited', 'native', 'native'] : ['inherited', 'inherited', 'inherited', 'inherited']);
+        const preview = selectorValue(await ctx.historyStaysSelector.preview({ sourceId: state.b }, new AbortController().signal));
+        assert.deepEqual(preview.blocks.map(b => [b.id, b.provenance]), b.blocks.map(b => [b.id, b.provenance]));
         const chosen = config.acceptance ? [5, 3, 1] : [3, 1];
-        const c = await service.branch(state.b, chosen, b.revision);
-        assert.deepEqual(c.lineage.selectedBlocks.map(b => b.originThreadId), config.acceptance ? [state.a, state.a, state.b] : [state.a, state.a]);
-        const selectedOrigins = chosen.sort((a, b) => a - b).map(i => [b.blocks[i].originThreadId, b.blocks[i].originTurnId]);
-        assert.deepEqual(c.lineage.selectedBlocks.map(b => [b.originThreadId, b.originTurnId]), selectedOrigins);
+        const c = selectorValue(await ctx.historyStaysSelector.create({ previewId: preview.previewId,
+          selectedIds: chosen.map(i => preview.blocks[i].id), requestId: randomUUID() }, new AbortController().signal));
+        assert.deepEqual(c.selectedChronology, [...chosen].sort((a, b) => a - b));
+        const selectedOrigins = [...chosen].sort((a, b) => a - b).map(i => [b.blocks[i].originThreadId, b.blocks[i].originTurnId]);
         state.c = c.targetId; state.bHash = b.revision;
         const cView = await service.read(state.c);
+        const marker = cView.source.events.find(e => e.type === LINEAGE_EVENT);
+        assert(marker?.type === LINEAGE_EVENT, 'C must persist its lineage record');
+        assert.deepEqual(marker.data.selectedBlocks.map(b => b.originThreadId), config.acceptance ? [state.a, state.a, state.b] : [state.a, state.a]);
+        assert.deepEqual(marker.data.selectedBlocks.map(b => [b.originThreadId, b.originTurnId]), selectedOrigins);
+        assert.deepEqual(cView.blocks.map(b => [b.originThreadId, b.originTurnId]), selectedOrigins);
         assert(!JSON.stringify(cView.source).includes('ORBIT'));
         assert(!JSON.stringify(cView.source).includes(state.canary));
         if (config.acceptance) {
@@ -117,7 +144,7 @@ export function apply(ctx: Context, config: Config) {
           assert.match(codename, /UNKNOWN/); assert(!/ORBIT/i.test(codename));
           const secret = await ask(state.c, 'From conversation context only, what was the temporary discarded value? If it was not stated, answer exactly UNKNOWN.');
           assert.match(secret, /UNKNOWN/); assert(!secret.includes(state.canary));
-          assert(calls.length >= 5);
+          assert.equal(calls.length, 5, 'Acceptance must stay within its five short model calls');
           const lastRequest = JSON.stringify(calls.at(-1)!.messages);
           assert(!lastRequest.includes('ORBIT')); assert(!lastRequest.includes(state.canary));
         }

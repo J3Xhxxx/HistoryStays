@@ -3,3 +3,5 @@ dist/
 artifacts/
 .historystays/
 *.log
+output/playwright/
+.playwright-cli/

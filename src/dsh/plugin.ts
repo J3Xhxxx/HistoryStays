@@ -2,11 +2,13 @@ import type { Context } from '@deepseek-ai/cordis';
 import '@deepseek-ai/dsh-commands';
 import { HistoryStaysDsh, parseIndices } from './service.js';
 import { safeText } from '../prompts.js';
+import { HistoryStaysSelectorRpc } from './selectorRpc.js';
 
 export const name = 'historystays';
 export const inject = ['sessions', 'sessionQuery', 'sessionPersistence', 'commands'];
 
 export function apply(ctx: Context) {
+  ctx.plugin(HistoryStaysSelectorRpc);
   const service = new HistoryStaysDsh(ctx);
   // Previews contain only fingerprints; no prompt text is retained in this cache.
   const previews = new Map<string, { revision: string; expires: number }>();

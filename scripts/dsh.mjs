@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const { version: projectVersion } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 const mode = process.argv[2] ?? 'web';
 if (!['web', 'integration', 'acceptance'].includes(mode)) throw new Error('Use web, integration, or acceptance');
 async function executable() {
@@ -44,7 +45,13 @@ const statePath = join(folder, 'state.json');
 async function launch(phase) {
   const reportPath = join(folder, `${phase}.json`);
   const plugins = installed ? [] : [{ id: 'historystays', name: pathToFileURL(join(root, 'dist/src/dsh/plugin.js')).href }];
-  if (mode !== 'web') plugins.push({ id: 'historystays-test', name: pathToFileURL(join(root, 'dist/tests/dshHostPlugin.js')).href, config: { phase, statePath, reportPath, acceptance: mode === 'acceptance' } });
+  if (mode !== 'web') {
+    // A distinct package scope prevents the client-module scanner from treating
+    // this test-only entry as a second production client bundle.
+    await writeFile(join(folder, 'package.json'), JSON.stringify({ name: 'historystays-test-driver', version: projectVersion, private: true, type: 'module' }));
+    await writeFile(join(folder, 'driver.js'), `export * from ${JSON.stringify(pathToFileURL(join(root, 'dist/tests/dshHostPlugin.js')).href)};\n`);
+    plugins.push({ id: 'historystays-test', name: pathToFileURL(join(folder, 'driver.js')).href, config: { phase, statePath, reportPath, acceptance: mode === 'acceptance' } });
+  }
   const patch = [...(mode !== 'web' ? [{ id: 'session-title-llm', disabled: true }] : []), ...(plugins.length ? [{ insert: plugins }] : [])];
   const patchPath = join(folder, `${phase}.patch.json`);
   await writeFile(patchPath, JSON.stringify(patch, null, 2));
