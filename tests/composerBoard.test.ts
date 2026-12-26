@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRequest, cardsFor, dropIndex, editHistory, indexView, resolveBoard, sourceOffset, startHistory, totalPieces, type History } from '../src/client/board.js';
+import { buildRequest, cardsFor, dropIndex, editHistory, indexView, resolveBoard, sourceIds, sourceLetter, sourceOffset, startHistory, totalPieces, type History } from '../src/client/board.js';
 import { newRecipe, readDraft, readRecipe, listRecipes, removeRecipe, saveRecipe } from '../src/client/recipes.js';
 import { digest } from '../src/core/contextBlock.js';
 import type { SelectorBlock } from '../src/dsh/selectorTypes.js';
@@ -26,6 +26,9 @@ test('whole-session groups move as one, split in source order and omit only unav
   assert.equal(totalPieces(h.board), 3);
   h = editHistory(h, { type: 'insert', cards: cardsFor('B', b.blocks, true), at: 0 });
   assert.equal(h.board.workspaceId, 'A');
+  assert.deepEqual(sourceIds(h.board), ['A', 'B'], 'Moving B above A does not change the source letters');
+  assert.deepEqual(sourceIds(readRecipe(JSON.stringify(newRecipe('Order', h.board))).board), ['A', 'B']);
+  assert.equal(sourceLetter(26), 'AA');
   const bKey = h.board.cards[0].key;
   h = editHistory(h, { type: 'move', key: bKey, to: dropIndex(0, 2) });
   assert.deepEqual(request(h).items.map(i => i.previewId), ['A', 'A', 'A', 'B', 'B', 'B'].map(s => 'server-preview-' + s));
@@ -43,9 +46,13 @@ test('copy, excerpt, undo, redo and workspace changes preserve independent occur
   let h = editHistory(startHistory(), { type: 'insert', cards: cardsFor('A', [a.blocks[0]], false) });
   h = editHistory(h, { type: 'duplicate', key: h.board.cards[0].key });
   assert.notEqual(h.board.cards[0].key, h.board.cards[1].key);
+  const repeated = resolveBoard(h.board, views);
+  assert.equal(repeated.repeats, 1);
+  assert.equal(repeated.turns[1].repeatOf, 1);
   h = editHistory(h, { type: 'trim', key: h.board.cards[1].key,
     ranges: [{ messageIndex: 0, start: 9, end: 11 }, { messageIndex: 1, start: 8, end: 14 }] });
   const result = resolveBoard(h.board, views);
+  assert.equal(result.repeats, 0);
   assert.deepEqual(result.messages.map(m => m.text), ['question A0', 'private answer 0', 'A0', 'answer']);
   assert(!JSON.stringify(request(h)).includes('private'));
   h = editHistory(h, { type: 'insert', cards: cardsFor('B', [b.blocks[0]], false) });

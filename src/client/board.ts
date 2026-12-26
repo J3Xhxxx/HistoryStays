@@ -10,7 +10,7 @@ export interface Piece {
   ranges?: MessageRange[];
 }
 export interface Card { key: string; sourceId: string; pieces: Piece[] }
-export interface Board { workspaceId: string; cards: Card[] }
+export interface Board { workspaceId: string; cards: Card[]; sourceOrder?: string[] }
 export interface History { past: Board[]; board: Board; future: Board[] }
 export type Edit =
   | { type: 'insert'; cards: Card[]; at?: number }
@@ -23,7 +23,15 @@ export type Edit =
 
 export function emptyBoard(): Board { return { workspaceId: '', cards: [] }; }
 export function startHistory(board = emptyBoard()): History { return { past: [], board, future: [] }; }
-export const sourceIds = (board: Board) => [...new Set(board.cards.map(c => c.sourceId))];
+/** Session letters follow first admission. Dragging a card to the top must not relabel the board. */
+export function sourceIds(board: Board) {
+  const ids = new Set(board.cards.map(c => c.sourceId));
+  const known = (board.sourceOrder ?? []).filter(id => ids.delete(id));
+  return [...known, ...ids];
+}
+export function sourceLetter(index: number): string {
+  return index < 26 ? String.fromCharCode(65 + index) : 'A' + String.fromCharCode(65 + index - 26);
+}
 export const totalPieces = (board: Board) => board.cards.reduce((sum, c) => sum + c.pieces.length, 0);
 export function pieceOf(b: SelectorBlock, ranges?: MessageRange[]): Piece {
   return { id: b.id, fingerprint: b.fingerprint, chronology: b.chronology, ...(ranges ? { ranges } : {}) };
@@ -76,7 +84,8 @@ function editBoard(board: Board, edit: Exclude<Edit, { type: 'clear' | 'undo' | 
       }
     }
   }
-  return { cards, workspaceId: cards.some(c => c.sourceId === board.workspaceId) ? board.workspaceId : (cards[0]?.sourceId ?? '') };
+  const sourceOrder = sourceIds({ cards, workspaceId: '', sourceOrder: sourceIds(board) });
+  return { cards, sourceOrder, workspaceId: sourceOrder.includes(board.workspaceId) ? board.workspaceId : (sourceOrder[0] ?? '') };
 }
 export function editHistory(history: History, edit: Edit): History {
   const { past, board, future } = history;
@@ -95,6 +104,7 @@ export interface ResolvedPiece {
   piece: Piece;
   block: SelectorBlock;
   messages: SelectorBlock['messages'];
+  repeatOf?: number;
 }
 export interface ResolvedCard { card: Card; pieces: ResolvedPiece[]; problem?: string }
 export function resolveCard(card: Card, view?: View): ResolvedCard {
@@ -114,6 +124,15 @@ export function resolveBoard(board: Board, views: Views) {
   const resolved = board.cards.map(c => resolveCard(c, views.get(c.sourceId)));
   const turns = resolved.flatMap(c => c.pieces);
   const messages = turns.flatMap(t => t.messages);
+  // Annotate exact reuses of this source + range. Equal text alone is never a reason to erase a turn.
+  const seen = new Map<string, number>();
+  turns.forEach((turn, i) => {
+    const key = JSON.stringify([turn.block.fingerprint, turn.piece.ranges ?? []]);
+    const first = seen.get(key);
+    if (first !== undefined) turn.repeatOf = first;
+    else seen.set(key, i + 1);
+  });
+  const repeats = turns.length - seen.size;
   const sizes = new Map<string, number>();
   const encoder = new TextEncoder();
   let characters = 0; let bytes = 0;
@@ -123,7 +142,7 @@ export function resolveBoard(board: Board, views: Views) {
   }
   const problem = resolved.find(c => c.problem)?.problem ??
     (bytes > MAX_COMPOSITION_BYTES || messages.length > MAX_COMPOSITION_ITEMS * 4 ? '上下文过大，请缩短摘取范围或移除部分积木。' : undefined);
-  return { resolved, turns, messages, characters, bytes, problem };
+  return { resolved, turns, messages, characters, bytes, repeats, problem };
 }
 
 export function buildRequest(board: Board, views: Views, title: string, requestId: string): ComposeInput {

@@ -46,7 +46,9 @@ export function cleanBoard(board: Board): Board {
     seen.add(c.key);
     return { key: c.key, sourceId: c.sourceId, pieces: c.pieces.map(cleanPiece) };
   });
-  const copy = { cards, workspaceId: board.workspaceId };
+  if (board.sourceOrder) check(Array.isArray(board.sourceOrder) && board.sourceOrder.every(validId)
+    && board.sourceOrder.length === new Set(board.sourceOrder).size && board.sourceOrder.every(id => cards.some(c => c.sourceId === id)));
+  const copy = { cards, workspaceId: board.workspaceId, sourceOrder: sourceIds(board) };
   checkSize(copy);
   check(cards.length ? sourceIds(copy).includes(board.workspaceId) : board.workspaceId === '');
   return copy;
