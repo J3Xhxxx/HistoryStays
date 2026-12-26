@@ -1,3 +1,5 @@
+import type { MessageRange } from '../core/excerpts.js';
+
 /** Browser contract: visible conversation text and provenance, independent of Harness SDK types. */
 export interface SelectorSession {
   id: string;
@@ -12,6 +14,9 @@ export interface SelectorBlock {
   originTurnId: string;
   originIndex: number;
   provenance: 'native' | 'inherited';
+  fingerprint: string;
+  excerpted?: boolean;
+  via?: { sourceId: string; chronology: number };
   userText: string;
   assistantText: string;
   messages: { role: 'user' | 'assistant'; text: string }[];
@@ -22,6 +27,8 @@ export interface SelectorPreview {
   sourceId: string;
   previewId: string;
   expiresAt: number;
+  workspace: string;
+  agentPreset?: string;
   blocks: SelectorBlock[];
 }
 
@@ -29,6 +36,21 @@ export interface SelectorCreateInput {
   previewId: string;
   selectedIds: string[];
   requestId: string;
+}
+
+export const MAX_COMPOSITION_ITEMS = 10_000;
+export const MAX_COMPOSITION_SOURCES = 50;
+export const MAX_COMPOSITION_BYTES = 8 * 1024 * 1024;
+export interface OrderedBlockRef {
+  previewId: string;
+  blockId: string;
+  ranges?: MessageRange[];
+}
+export interface ComposeInput {
+  requestId: string;
+  workspacePreviewId: string;
+  title: string;
+  items: OrderedBlockRef[];
 }
 
 export interface SelectorResultInput {
@@ -40,6 +62,7 @@ export interface SelectorCreated {
   targetId: string;
   sourceId: string;
   selectedChronology: number[];
+  orderedSourceIds?: string[];
 }
 
 export type SelectorErrorCode = 'INVALID_INPUT' | 'PREVIEW_UNAVAILABLE' | 'PREVIEW_USED'

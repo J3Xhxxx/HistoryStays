@@ -1,4 +1,4 @@
-import type { SelectorCreateInput, SelectorResultInput, SelectorCreated, SelectorPreview, SelectorSession } from '../dsh/selectorTypes.js';
+import type { ComposeInput, SelectorCreateInput, SelectorResultInput, SelectorCreated, SelectorPreview, SelectorSession } from '../dsh/selectorTypes.js';
 
 export class UiError extends Error {
   constructor(message: string, readonly code = 'transport', readonly targetId?: string) { super(message); }
@@ -7,6 +7,7 @@ export interface SelectorApi {
   list(signal?: AbortSignal): Promise<SelectorSession[]>;
   preview(sourceId: string, signal?: AbortSignal): Promise<SelectorPreview>;
   create(input: SelectorCreateInput): Promise<SelectorCreated>;
+  compose(input: ComposeInput): Promise<SelectorCreated>;
   result(input: SelectorResultInput, signal?: AbortSignal): Promise<SelectorCreated>;
   openSession(id: string): Promise<void>;
 }
@@ -28,6 +29,7 @@ export function selectorApi(call: Call, openSession: (id: string) => Promise<voi
     list: signal => invoke('list', {}, signal),
     preview: (sourceId, signal) => invoke('preview', { sourceId }, signal),
     create: input => invoke('create', input),
+    compose: input => invoke('compose', input),
     result: (input, signal) => invoke('result', input, signal),
     openSession,
   };

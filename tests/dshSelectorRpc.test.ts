@@ -50,11 +50,11 @@ async function fixture(failWrite = false) {
   return { rpc: ctx.historyStaysSelector, ctx, fiber, counts, stored };
 }
 
-test('selector RPC exposes four Remote methods and uses cold title/query APIs', async () => {
+test('selector RPC exposes the selector and composer through the authenticated connection', async () => {
   const f = await fixture();
   try {
     assert.equal(f.rpc.typertRemote.namespace, 'historystays');
-    assert.deepEqual(remoteMethods(f.rpc).map(m => m.method), ['list', 'preview', 'create', 'result']);
+    assert.deepEqual(remoteMethods(f.rpc).map(m => m.method), ['list', 'preview', 'create', 'compose', 'result']);
     const sessions = unwrap(await f.rpc.list({}, signal()));
     assert.deepEqual(sessions.map(s => [s.id, s.title]), [['rpc-source', 'Parser design']]);
     const preview = unwrap(await f.rpc.preview({ sourceId: sessions[0].id }, signal()));
@@ -87,7 +87,7 @@ test('selector RPC validates requests and cancels before any query or write', as
     const abort = new AbortController(); abort.abort();
     for (const call of [() => f.rpc.list({}, abort.signal),
       () => f.rpc.preview({ sourceId: 'rpc-source' }, abort.signal),
-      () => f.rpc.create({}, abort.signal), () => f.rpc.result({}, abort.signal)]) {
+      () => f.rpc.create({}, abort.signal), () => f.rpc.compose({}, abort.signal), () => f.rpc.result({}, abort.signal)]) {
       const result = await call();
       assert(!result.ok); assert.equal(result.error.code, 'CANCELLED');
     }

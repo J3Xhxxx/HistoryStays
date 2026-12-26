@@ -7,6 +7,7 @@ import { parseRecord, sealRecord } from '../lineage/schema.js';
 import { extractBlock, occurrenceId, parseDshLineage, type CompositionItem, type CompositionRecord, type DshBlock, type DshLineage } from './composition.js';
 import { VERSION } from '../version.js';
 import { LINEAGE_EVENT, type DshMessage } from './history.js';
+import { MAX_COMPOSITION_BYTES, MAX_COMPOSITION_ITEMS } from './selectorTypes.js';
 
 /** Compile visible text into the installed Harness event schema, with no tool/reasoning replay. */
 export function compileDsh(blocks: DshBlock[], targetId: string): { seed: SessionEvent[]; lineage: DshLineage } {
@@ -33,7 +34,16 @@ export function compileDsh(blocks: DshBlock[], targetId: string): { seed: Sessio
 /** Only the explicit composer preserves array order. Never use checkbox click order here. */
 export function compileComposition(items: readonly CompositionItem[], targetId: string, workspaceSourceId: string, title = '') {
   if (!items.length) throw new Error('Select at least one turn.');
-  const extracted = items.map(extractBlock);
+  if (items.length > MAX_COMPOSITION_ITEMS) throw new Error('积木数量超出限制。');
+  let bytes = 0;
+  let messageCount = 0;
+  const extracted = items.map(item => {
+    const result = extractBlock(item);
+    for (const message of result.messages) bytes += Buffer.byteLength(message.text, 'utf8');
+    messageCount += result.messages.length;
+    if (bytes > MAX_COMPOSITION_BYTES || messageCount > MAX_COMPOSITION_ITEMS * 4) throw new Error('上下文过大，请移除部分积木或缩短摘取范围。');
+    return result;
+  });
   const body: Omit<CompositionRecord, 'recordHash'> = {
     schemaVersion: 2, targetThreadId: targetId, workspaceSourceId,
     createdAt: new Date().toISOString(), compilerVersion: 'dsh/' + VERSION,

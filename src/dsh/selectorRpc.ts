@@ -56,6 +56,14 @@ export class HistoryStaysSelectorRpc extends TypertRemoteService {
   }
 
   @Remote
+  async compose(request: unknown, signal: AbortSignal): Promise<SelectorRpcResult<SelectorCreated>> {
+    return this.respond(signal, async () => {
+      this.request(request, ['requestId', 'workspacePreviewId', 'title', 'items']);
+      return this.selector.compose(this.ctx.connection.operator.id, request);
+    });
+  }
+
+  @Remote
   async result(request: unknown, signal: AbortSignal): Promise<SelectorRpcResult<SelectorCreated>> {
     return this.respond(signal, async () => {
       this.request(request, ['previewId', 'requestId']);

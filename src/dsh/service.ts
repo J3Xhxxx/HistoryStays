@@ -1,11 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import type { Context } from '@deepseek-ai/cordis';
-import { SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId, type SessionHeader, type SessionEvent } from '@deepseek-ai/dsh-session';
 import '@deepseek-ai/dsh-session-query';
 import '@deepseek-ai/dsh-session-persistence';
 import { digest, selectBlocks } from '../core/contextBlock.js';
 import { reconstructDsh } from './history.js';
-import { compileDsh } from './compiler.js';
+import { compileComposition, compileDsh } from './compiler.js';
+import type { DshBlock, DshLineage } from './composition.js';
+import type { MessageRange } from '../core/excerpts.js';
+
+export interface RevisionBoundItem {
+  sourceId: string;
+  revision: string;
+  blockId: string;
+  chronology: number;
+  ranges?: MessageRange[];
+}
 
 export class DshBranchWriteError extends Error {
   constructor(readonly targetId: string, cause: unknown) {
@@ -18,6 +28,7 @@ export class HistoryStaysDsh {
   list() { return this.ctx.sessionQuery.listSessions(); }
   async read(id: string) {
     const source = await this.ctx.sessionQuery.readSession(SessionId(id));
+    if (source.session.id !== id) throw new Error('Harness returned an unexpected source session');
     return { source, blocks: reconstructDsh(source), revision: digest(source) };
   }
   async branch(id: string, indices: number[], expectedRevision: string) {
@@ -25,12 +36,38 @@ export class HistoryStaysDsh {
     if (revision !== expectedRevision) throw new Error('Source changed since preview. Read it again before selecting.');
     if (!indices.length || indices.some(i => !Number.isSafeInteger(i) || !blocks[i])) throw new Error('Select existing Q indices from the preview');
     const targetId = `hsd_${randomUUID()}`;
-    const { seed, lineage } = compileDsh(selectBlocks(blocks, indices.map(i => blocks[i].id)), targetId);
+    return this.persist(source.session, compileDsh(selectBlocks(blocks, indices.map(i => blocks[i].id)), targetId));
+  }
+  async compose(items: readonly RevisionBoundItem[], workspaceSourceId: string, title: string) {
+    const plan = structuredClone(items);
+    const sources = new Map<string, { header: SessionHeader; revision: string; blocks: DshBlock[] }>();
+    // Read each distinct source once. Never materialize or resume it as a live agent.
+    for (const { sourceId, revision } of plan) {
+      if (!sources.has(sourceId)) {
+        const view = await this.read(sourceId);
+        sources.set(sourceId, { header: view.source.session, revision: view.revision, blocks: view.blocks });
+      }
+      if (sources.get(sourceId)!.revision !== revision) throw new Error('Source changed since preview: ' + sourceId);
+    }
+    const workspace = sources.get(workspaceSourceId);
+    if (!workspace) throw new Error('请从已选来源中指定工作区。');
+    const selection = plan.map(({ sourceId, blockId, chronology, ranges }) => {
+      const block = sources.get(sourceId)!.blocks[chronology];
+      if (!block || block.id !== blockId || block.sourceThreadId !== sourceId || block.chronology !== chronology) {
+        throw new Error('Source changed since preview: ' + sourceId);
+      }
+      return { block, ranges };
+    });
+    return this.persist(workspace.header, compileComposition(selection, 'hsd_' + randomUUID(), workspaceSourceId, title));
+  }
+  private async persist(header: SessionHeader, compiled: { seed: SessionEvent[]; lineage: DshLineage }) {
+    const { seed, lineage } = compiled;
+    const targetId = lineage.targetThreadId;
     // A selective copy is NOT a native prefix fork. Do not claim isSeeded/parentSession.
     // prepare validates without entering or mutating the source or live registries.
     const target = this.ctx.sessions.prepare(SessionId(targetId), { seed, meta: {
-      cwd: source.session.cwd || process.cwd(),
-      ...(source.session.agentPreset ? { agentPreset: source.session.agentPreset } : {}),
+      cwd: header.cwd || process.cwd(),
+      ...(header.agentPreset ? { agentPreset: header.agentPreset } : {}),
     } });
     try {
       const handle = await this.ctx.sessionPersistence.create(target.header);
