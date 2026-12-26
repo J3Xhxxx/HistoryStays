@@ -9,13 +9,13 @@ export function dshFixture(id: string, facts = ['Intro', 'Parser is recursive de
   return session;
 }
 
-export function appendDshTurn(session: Session, text: string, turn: number) {
+export function appendDshTurn(session: Session, text: string, turn: number, answer = 'Noted.') {
     session.append('turn/start', { turn });
     session.append('step/start', { turn, step: 1 });
     if (turn === 1) session.append('system/message', { turn, step: 1, message: createSystemMessage('') }, { surfaceOp: 'append' });
     session.append('user/message', createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text }] }), { surfaceOp: 'append' });
     session.append('assistant/message', { turn, step: 1, stream: [], message: createAssistantMessage({
-      source: { provider: 'deepseek', model: 'fixture' }, content: [{ type: 'text', text: 'Noted.' }],
+      source: { provider: 'deepseek', model: 'fixture' }, content: [{ type: 'text', text: answer }],
     }) }, { surfaceOp: 'append' });
     session.append('step/end', { turn, step: 1 });
     session.append('turn/end', { turn, reason: { kind: 'completed' } });

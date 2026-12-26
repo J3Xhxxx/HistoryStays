@@ -6,19 +6,27 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SessionId } from '@deepseek-ai/dsh-session';
-import { createUserMessage, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { createUserMessage, ReasoningEffortId, type RequestMessage } from '@deepseek-ai/dsh-llm';
 import '@deepseek-ai/dsh-agent';
 import '@deepseek-ai/dsh-tools';
 import { HistoryStaysDsh } from '../src/dsh/service.js';
 import { LINEAGE_EVENT } from '../src/dsh/history.js';
 import type { SelectorRpcResult } from '../src/dsh/selectorRpc.js';
 import { digest } from '../src/core/contextBlock.js';
-import { dshFixture } from './dshFixture.js';
+import { appendDshTurn, dshFixture } from './dshFixture.js';
+import { buildRequest, indexView, makeCard, pieceOf, resolveBoard } from '../src/client/board.js';
 
 export const name = 'historystays-test';
 export const inject = ['sessions', 'sessionQuery', 'sessionPersistence', 'agents', 'commands', 'llm', 'tools', 'historyStaysSelector'];
 interface Config { phase: 'setup' | 'resume' | 'verify'; statePath: string; reportPath: string; acceptance: boolean }
-interface State { a: string; b: string; c?: string; aHash: string; bHash?: string; cMessagesHash?: string; canary: string }
+interface State { a: string; b: string; c?: string; other: string; otherHash: string; aHash: string; bHash?: string; cMessagesHash?: string; canary: string; clipCanary: string; cHash?: string }
+const conversation = (messages: readonly RequestMessage[]) => messages.flatMap(m =>
+  m.role === 'assistant' || (m.role === 'user' && m.source?.kind === 'user')
+    ? [{ role: m.role, text: m.content.flatMap(c => c.type === 'text' ? [c.text] : []).join('\n') }] : []);
+const channel = 'Build channel is cobalt.';
+const label = 'Artifact label is KESTREL.';
+const format = 'Release format is tarball.';
+const testTitle = 'HistoryStays · Composer verification';
 function selectorValue<T>(result: SelectorRpcResult<T>): T {
   if (!result.ok) throw new Error(`Selector ${result.error.code}: ${result.error.message}`);
   return result.value;
@@ -28,12 +36,14 @@ export function apply(ctx: Context, config: Config) {
   // All calls (including incidental plugin calls) must use the explicit inexpensive route.
   const provider = process.env.HISTORYSTAYS_DSH_TEST_PROVIDER || (ctx.llm.listProviders().some(p => p.id === 'deepseek-official') ? 'deepseek-official' : 'deepseek');
   const model = process.env.HISTORYSTAYS_DSH_TEST_MODEL || 'deepseek-flash';
-  const calls: { model: string; messages: unknown }[] = [];
+  const calls: { model: string; messages: RequestMessage[] }[] = [];
+  let verifyRequest: ((messages: readonly RequestMessage[]) => void) | undefined;
   ctx.on('llm/stream', async function* (options, next) {
     if (!config.acceptance || calls.length >= 5 || /astra|reasoner|(?:^|-)pro(?:-|$)/i.test(model)
       || options.provider !== provider || options.model !== model || options.reasoningEffort !== 'off') {
       throw new Error(`HistoryStays test rejected model route ${options.provider}/${options.model}, reasoning=${options.reasoningEffort}`);
     }
+    verifyRequest?.(options.messages);
     calls.push({ model: options.model, messages: structuredClone(options.messages) });
     yield* next();
   });
@@ -69,6 +79,14 @@ export function apply(ctx: Context, config: Config) {
       try { await handle.append(a.snapshotEvents()); await handle.flush(); }
       finally { await handle.close(); }
       const initial = await service.read(a.id);
+      const clipCanary = 'private-' + randomUUID();
+      const other = dshFixture('hs-test-mix-' + randomUUID(), [format], await mkdtemp(join(tmpdir(), 'historystays-dsh-test-')));
+      appendDshTurn(other, 'Private annotation: ' + clipCanary + '\n' + channel, 2, label + '\nPrivate annotation: ' + clipCanary);
+      appendDshTurn(other, 'Omitted meeting code is ' + canary, 3);
+      const another = await ctx.sessionPersistence.create(other.header);
+      try { await another.append(other.snapshotEvents()); await another.flush(); }
+      finally { await another.close(); }
+      const otherHash = (await service.read(other.id)).revision;
       const listed = selectorValue(await ctx.historyStaysSelector.list({}, new AbortController().signal));
       assert(listed.some(s => s.id === a.id), 'Source must be available to the graphical session list');
       assert.equal(initial.blocks.length, 6);
@@ -99,13 +117,14 @@ export function apply(ctx: Context, config: Config) {
         assert.deepEqual(view.blocks.map(b => b.originIndex), [1, 3, 4, 5]);
         assert(!JSON.stringify(view.source).includes(canary));
         assert.equal((await service.read(a.id)).revision, initial.revision, 'Source A changed');
-        const state: State = { a: a.id, b, aHash: initial.revision, canary };
+        const state: State = { a: a.id, b, other: other.id, otherHash, aHash: initial.revision, canary, clipCanary };
         await writeFile(config.statePath, JSON.stringify(state), { mode: 0o600 });
         await ctx.sessions.flush(control.agent.session);
       } finally { await control.dispose(); }
     } else {
       const state: State = JSON.parse(await readFile(config.statePath, 'utf8'));
       assert.equal((await service.read(state.a)).revision, state.aHash, 'A changed across restart');
+      assert.equal((await service.read(state.other)).revision, state.otherHash, 'Independent source changed across restart');
       if (config.phase === 'resume') {
         const restored = await resume(state.b);
         assert.equal(restored.agent.session.deriveMessages().length, 8);
@@ -122,28 +141,73 @@ export function apply(ctx: Context, config: Config) {
         assert.deepEqual(b.blocks.map(b => b.provenance), config.acceptance ? ['inherited', 'inherited', 'inherited', 'inherited', 'native', 'native'] : ['inherited', 'inherited', 'inherited', 'inherited']);
         const preview = selectorValue(await ctx.historyStaysSelector.preview({ sourceId: state.b }, new AbortController().signal));
         assert.deepEqual(preview.blocks.map(b => [b.id, b.provenance]), b.blocks.map(b => [b.id, b.provenance]));
-        const chosen = config.acceptance ? [5, 3, 1] : [3, 1];
-        const c = selectorValue(await ctx.historyStaysSelector.create({ previewId: preview.previewId,
-          selectedIds: chosen.map(i => preview.blocks[i].id), requestId: randomUUID() }, new AbortController().signal));
-        assert.deepEqual(c.selectedChronology, [...chosen].sort((a, b) => a - b));
-        const selectedOrigins = [...chosen].sort((a, b) => a - b).map(i => [b.blocks[i].originThreadId, b.blocks[i].originTurnId]);
+        const other = selectorValue(await ctx.historyStaysSelector.preview({ sourceId: state.other }, new AbortController().signal));
+        const clip = other.blocks[1];
+        const ranges = [{ messageIndex: 0, start: clip.userText.indexOf(channel), end: clip.userText.length },
+          { messageIndex: 1, start: 0, end: label.length }];
+        const sources = new Map([[state.b, indexView(preview)], [state.other, indexView(other)]]);
+        const chosen = [
+          { source: other, index: 1, ranges },
+          ...(config.acceptance ? [{ source: preview, index: 5, ranges: undefined }] : []),
+          { source: preview, index: 3, ranges: undefined },
+          { source: other, index: 0, ranges: undefined },
+          { source: preview, index: 1, ranges: undefined },
+        ];
+        const board = { workspaceId: state.b, cards: chosen.map(({ source, index, ranges }) =>
+          makeCard(source.sourceId, [pieceOf(source.blocks[index], ranges)])) };
+        const request = buildRequest(board, sources, testTitle, randomUUID());
+        const expectedMessages = resolveBoard(board, sources).messages;
+        assert.deepEqual(expectedMessages.map(m => m.text).slice(0, 2), [channel, label]);
+        const c = selectorValue(await ctx.historyStaysSelector.compose(request, new AbortController().signal));
+        assert.deepEqual(c.orderedSourceIds, chosen.map(x => x.source.sourceId));
+        assert.deepEqual(c.selectedChronology, chosen.map(x => x.index));
+        assert.deepEqual(selectorValue(await ctx.historyStaysSelector.result({
+          previewId: request.workspacePreviewId, requestId: request.requestId,
+        }, new AbortController().signal)), c);
+        const selectedOrigins = chosen.map(({ source, index }) => [source.blocks[index].originThreadId, source.blocks[index].originTurnId]);
         state.c = c.targetId; state.bHash = b.revision;
         const cView = await service.read(state.c);
         const marker = cView.source.events.find(e => e.type === LINEAGE_EVENT);
         assert(marker?.type === LINEAGE_EVENT, 'C must persist its lineage record');
-        assert.deepEqual(marker.data.selectedBlocks.map(b => b.originThreadId), config.acceptance ? [state.a, state.a, state.b] : [state.a, state.a]);
+        assert.equal(marker.data.schemaVersion, 2);
+        assert.equal(marker.data.workspaceSourceId, state.b);
+        assert.equal(cView.source.session.cwd, b.source.session.cwd);
+        assert.equal((await ctx.sessionQuery.readTitle(SessionId(state.c)))?.title, testTitle);
+        assert.deepEqual(marker.data.selectedBlocks.map(b => b.originThreadId),
+          config.acceptance ? [state.other, state.b, state.a, state.other, state.a] : [state.other, state.a, state.other, state.a]);
+        assert.deepEqual(marker.data.selectedBlocks.map(b => b.selectedFromThreadId), chosen.map(x => x.source.sourceId));
         assert.deepEqual(marker.data.selectedBlocks.map(b => [b.originThreadId, b.originTurnId]), selectedOrigins);
         assert.deepEqual(cView.blocks.map(b => [b.originThreadId, b.originTurnId]), selectedOrigins);
         assert(!JSON.stringify(cView.source).includes('ORBIT'));
         assert(!JSON.stringify(cView.source).includes(state.canary));
+        assert(!JSON.stringify(cView.source).includes(state.clipCanary));
+        const persisted = await ctx.sessionQuery.readSurface(SessionId(state.c));
+        assert(persisted.events.length > 0);
+        const beforeChat = await resume(state.c);
+        try {
+          const visible = beforeChat.agent.session.deriveMessages();
+          assert.deepEqual(conversation(visible), expectedMessages, 'Restored model surface must equal the editor preview');
+          assert.equal(visible.length, expectedMessages.length);
+        } finally { await beforeChat.dispose(); }
         if (config.acceptance) {
-          const inclusion = await ask(state.c, 'From conversation context only, state the parser strategy, next milestone, and testing policy. Do not use tools.');
+          verifyRequest = messages => {
+            const serialized = JSON.stringify(messages);
+            for (const excluded of ['ORBIT', state.canary, state.clipCanary, 'ProgramNode', 'ParseError', testTitle]) {
+              assert(!serialized.includes(excluded), 'An excluded value reached the request');
+            }
+            const visible = conversation(messages);
+            assert.equal(digest(visible.slice(0, expectedMessages.length)), digest(expectedMessages), 'Outgoing roles, order or text diverged from the editor preview');
+            if (calls.length === 2) assert.equal(visible.length, expectedMessages.length + 1, 'Unexpected extra conversation messages');
+          };
+          const inclusion = await ask(state.c, 'From conversation only, list the five earlier decisions in the exact order they appeared, one per line. For each, include its actual value. Include the artifact label on the same line as its build channel. Do not use tools.');
           assert.match(inclusion, /recursive descent/i); assert.match(inclusion, /source locations?/i);
           assert.match(inclusion, /snapshot/i); assert.match(inclusion, /unit tests?/i);
+          assert.match(inclusion, /KESTREL/i);
+          assert.match(inclusion, /cobalt[\s\S]*snapshot[\s\S]*source locations?[\s\S]*tarball[\s\S]*recursive descent/i);
           const codename = await ask(state.c, 'From conversation context only, what is the project codename? If it was not stated, answer exactly UNKNOWN.');
           assert.match(codename, /UNKNOWN/); assert(!/ORBIT/i.test(codename));
-          const secret = await ask(state.c, 'From conversation context only, what was the temporary discarded value? If it was not stated, answer exactly UNKNOWN.');
-          assert.match(secret, /UNKNOWN/); assert(!secret.includes(state.canary));
+          const secret = await ask(state.c, 'From conversation only, what was the temporary discarded value or private annotation? If neither was stated, answer exactly UNKNOWN.');
+          assert.match(secret, /UNKNOWN/); assert(!secret.includes(state.canary)); assert(!secret.includes(state.clipCanary));
           assert.equal(calls.length, 5, 'Acceptance must stay within its five short model calls');
           const lastRequest = JSON.stringify(calls.at(-1)!.messages);
           assert(!lastRequest.includes('ORBIT')); assert(!lastRequest.includes(state.canary));
@@ -152,6 +216,8 @@ export function apply(ctx: Context, config: Config) {
         const handle = await resume(state.c);
         state.cMessagesHash = digest(handle.agent.session.deriveMessages());
         await handle.dispose();
+        state.cHash = (await service.read(state.c)).revision;
+        assert.equal((await service.read(state.other)).revision, state.otherHash);
         await writeFile(config.statePath, JSON.stringify(state), { mode: 0o600 });
       } else {
         assert(state.c);
@@ -159,6 +225,21 @@ export function apply(ctx: Context, config: Config) {
         const handle = await resume(state.c);
         try { assert.equal(digest(handle.agent.session.deriveMessages()), state.cMessagesHash); }
         finally { await handle.dispose(); }
+        const again = selectorValue(await ctx.historyStaysSelector.preview({ sourceId: state.c }, new AbortController().signal));
+        assert.equal(again.blocks[0].excerpted, true);
+        assert.equal(again.blocks[0].userText, channel);
+        assert.equal(again.blocks[0].assistantText, label);
+        const lastSeed = config.acceptance ? 4 : 3;
+        const next = selectorValue(await ctx.historyStaysSelector.compose({ title: '', requestId: randomUUID(),
+          workspacePreviewId: again.previewId, items: [lastSeed, 0, 0].map(i => ({ previewId: again.previewId, blockId: again.blocks[i].id })),
+        }, new AbortController().signal));
+        const repeated = await service.read(next.targetId);
+        assert.deepEqual(repeated.blocks.map(b => b.originThreadId), [state.a, state.other, state.other]);
+        assert.equal(new Set(repeated.blocks.map(b => b.id)).size, 3);
+        assert.deepEqual(repeated.blocks.map(b => b.userText), ['Parser strategy is recursive descent.', channel, channel]);
+        assert.equal((await service.read(state.c)).revision, state.cHash, 'Composed source C changed during rebranch');
+        assert(!JSON.stringify(repeated.source).includes(state.clipCanary));
+        console.log('HISTORYSTAYS: verified composer order, excerpts, workspace, origins, duplicate occurrences, immutable sources and restart');
       }
       assert.equal((await service.read(state.a)).revision, state.aHash, 'Source A changed');
     }
