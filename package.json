@@ -16,6 +16,7 @@
     "generate": "codex app-server generate-ts --experimental --out generated",
     "test:acceptance:lineage": "tsx tests/lineageAcceptance.ts",
     "dsh:web": "npm run build && node scripts/dsh.mjs web",
+    "dsh:demo": "npm run build && node scripts/dsh.mjs demo",
     "test:dsh:integration": "npm run build && node scripts/dsh.mjs integration",
     "test:dsh:acceptance": "npm run build && node scripts/dsh.mjs acceptance"
   },

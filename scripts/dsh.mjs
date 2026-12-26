@@ -8,7 +8,8 @@ import { randomUUID } from 'node:crypto';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { version: projectVersion } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 const mode = process.argv[2] ?? 'web';
-if (!['web', 'integration', 'acceptance'].includes(mode)) throw new Error('Use web, integration, or acceptance');
+if (!['web', 'demo', 'integration', 'acceptance'].includes(mode)) throw new Error('Use web, demo, integration, or acceptance');
+const interactive = mode === 'web' || mode === 'demo';
 async function executable() {
   const command = entry => entry.endsWith('.js') ? { command: process.execPath, prefix: [entry] } : { command: entry, prefix: [] };
   if (process.env.DSH_BIN) return command(resolve(process.env.DSH_BIN));
@@ -33,14 +34,19 @@ async function executable() {
 const entry = await executable();
 const versionResult = spawnSync(entry.command, [...entry.prefix, '--version'], { env: entry.env, encoding: 'utf8', windowsHide: true });
 if (versionResult.status !== 0 || !/\b0\.2\.0-rc\.2\b/.test(versionResult.stdout)) throw new Error(`HistoryStays requires DSH 0.2.0-rc.2. Selected runtime reports: ${versionResult.stdout.trim() || versionResult.error?.message || 'unavailable'}. Set DSH_BIN or HISTORYSTAYS_DSH_DESKTOP_EXE to the matching runtime.`);
-const dshHome = process.env.DSH_HOME || join(homedir(), '.dsh');
-const profile = process.env.HISTORYSTAYS_DSH_PROFILE || 'historystays-dev';
+const folder = join(root, 'artifacts', `dsh-${mode}-${randomUUID()}`);
+await mkdir(folder, { recursive: true });
+const isolated = mode === 'demo' || mode === 'integration';
+const dshHome = isolated ? join(folder, 'home') : (process.env.DSH_HOME || join(homedir(), '.dsh'));
+if (isolated) {
+  await mkdir(dshHome, { recursive: true });
+  entry.env = { ...(entry.env ?? process.env), DSH_HOME: dshHome };
+}
+const profile = isolated ? 'historystays-local' : process.env.HISTORYSTAYS_DSH_PROFILE || 'historystays-dev';
 if (profile === 'desktop') throw new Error('DSH 0.2 reserves desktop for Electron. Use historystays-dev/web for CLI tests; install the plugin into desktop for GUI use.');
 let installed = false;
 try { installed = JSON.parse(await readFile(join(dshHome, 'profiles', profile, 'package.json'), 'utf8')).dsh?.profile?.bundles?.includes('historystays') ?? false; }
 catch {}
-const folder = join(root, 'artifacts', `dsh-${mode}-${randomUUID()}`);
-await mkdir(folder, { recursive: true });
 const statePath = join(folder, 'state.json');
 async function launch(phase) {
   const reportPath = join(folder, `${phase}.json`);
@@ -49,7 +55,8 @@ async function launch(phase) {
     // A distinct package scope prevents the client-module scanner from treating
     // this test-only entry as a second production client bundle.
     await writeFile(join(folder, 'package.json'), JSON.stringify({ name: 'historystays-test-driver', version: projectVersion, private: true, type: 'module' }));
-    await writeFile(join(folder, 'driver.js'), `export * from ${JSON.stringify(pathToFileURL(join(root, 'dist/tests/dshHostPlugin.js')).href)};\n`);
+    const driver = mode === 'demo' ? 'dshDemo.js' : 'dshHostPlugin.js';
+    await writeFile(join(folder, 'driver.js'), `export * from ${JSON.stringify(pathToFileURL(join(root, 'dist/tests', driver)).href)};\n`);
     plugins.push({ id: 'historystays-test', name: pathToFileURL(join(folder, 'driver.js')).href, config: { phase, statePath, reportPath, acceptance: mode === 'acceptance' } });
   }
   const patch = [...(mode !== 'web' ? [{ id: 'session-title-llm', disabled: true }] : []), ...(plugins.length ? [{ insert: plugins }] : [])];
@@ -64,16 +71,16 @@ async function launch(phase) {
   // Do not echo the host's browser access token in test diagnostics.
   let output = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => {
-    const text = mode === 'web' ? String(chunk) : String(chunk).replace(/([?&]token=)[^\s&]+/g, '$1[redacted]'); output = (output + text).slice(-16000);
-    if (mode === 'web' || text.includes('HISTORYSTAYS:')) process.stdout.write(text);
+    const text = interactive ? String(chunk) : String(chunk).replace(/([?&]token=)[^\s&]+/g, '$1[redacted]'); output = (output + text).slice(-16000);
+    if (interactive || text.includes('HISTORYSTAYS:')) process.stdout.write(text);
   });
   const stop = () => child.kill();
   process.once('SIGINT', stop); process.once('SIGTERM', stop);
-  const timeout = mode === 'web' ? undefined : setTimeout(() => { console.error(`Harness ${phase} timed out after 10 minutes`); stop(); }, 600_000);
+  const timeout = interactive ? undefined : setTimeout(() => { console.error(`Harness ${phase} timed out after 10 minutes`); stop(); }, 600_000);
   let exitSignal;
   const code = await new Promise((res, rej) => { child.once('error', rej); child.once('exit', (code, signal) => { exitSignal = signal; res(code); }); });
   clearTimeout(timeout); process.off('SIGINT', stop); process.off('SIGTERM', stop);
-  if (mode === 'web') { process.exitCode = typeof code === 'number' ? code : 0; return; }
+  if (interactive) { process.exitCode = typeof code === 'number' ? code : 0; return; }
   let report;
   try { report = JSON.parse(await readFile(reportPath, 'utf8')); }
   catch { throw new Error(`dsh exited before producing a test report (exit ${code}, signal ${exitSignal}).\n${output.slice(-5000)}`); }
@@ -81,6 +88,6 @@ async function launch(phase) {
   console.log(`HistoryStays dsh ${phase}: PASS (${report.modelCalls} model calls)`);
 }
 try {
-  if (mode === 'web') await launch('web');
+  if (interactive) await launch(mode);
   else { for (const phase of ['setup', 'resume', 'verify']) await launch(phase); console.log(`Reports: ${folder}`); }
 } catch (error) { console.error(error.message); process.exitCode = 1; }
