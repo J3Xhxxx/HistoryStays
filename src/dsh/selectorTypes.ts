@@ -5,6 +5,7 @@ export interface SelectorSession {
   id: string;
   title: string;
   createdAt: number;
+  testFixture?: boolean;
 }
 
 export interface SelectorBlock {

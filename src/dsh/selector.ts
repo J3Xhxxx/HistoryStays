@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { basename } from 'node:path';
 import { digest } from '../core/contextBlock.js';
 import { DshBranchWriteError, type HistoryStaysDsh, type RevisionBoundItem } from './service.js';
 import { identifier, parseCompositionRequest } from './compositionRequest.js';
@@ -59,6 +60,8 @@ export class HistoryStaysSelector {
     }
     this.assertActive();
     return sessions.map(({ header }) => ({ id: header.id, createdAt: header.createdAt,
+      ...(/^hs-test-(?:a|b|control|mix)-/.test(header.id)
+        || (header.id.startsWith('hsd_') && basename(header.cwd ?? '').startsWith('historystays-dsh-test-')) ? { testFixture: true } : {}),
       title: titles.get(header.id)?.trim().slice(0, 180) || `Session ${header.id.slice(0, 16)}` }));
   }
   async preview(owner: string, sourceId: unknown): Promise<SelectorPreview> {
