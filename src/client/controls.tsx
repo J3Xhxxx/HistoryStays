@@ -1,5 +1,6 @@
 import React from 'react';
 import type { SelectorBlock } from '../dsh/selectorTypes.js';
+import { PAGE_SIZE } from './board.js';
 
 const shapes = {
   plus: 'M12 5v14M5 12h14',
@@ -39,6 +40,24 @@ export function Transcript({ messages }: { messages: SelectorBlock['messages'] }
   return <div className="hc-transcript">{messages.map((m, i) => <div key={i} className={'hc-line hc-' + m.role}>
     <span>{m.role === 'user' ? '你' : '助手'}</span><pre dir="auto">{m.text}</pre>
   </div>)}</div>;
+}
+export function Pager({ total, start, onChange, label }: {
+  total: number; start: number; onChange: (index: number) => void; label: string;
+}) {
+  if (total <= PAGE_SIZE) return null;
+  return <nav className="hc-pager" aria-label={label + '分页'}>
+    <ButtonPage label="上一页" disabled={!start} onClick={() => onChange(start - PAGE_SIZE)} />
+    <select aria-label={label + '页码'} value={start} onChange={e => onChange(Number(e.target.value))}>
+      {Array.from({ length: Math.ceil(total / PAGE_SIZE) }, (_, page) => {
+        const offset = page * PAGE_SIZE;
+        return <option key={offset} value={offset}>{offset + 1}–{Math.min(total, offset + PAGE_SIZE)} / {total}</option>;
+      })}
+    </select>
+    <ButtonPage label="下一页" disabled={start + PAGE_SIZE >= total} onClick={() => onChange(start + PAGE_SIZE)} />
+  </nav>;
+}
+function ButtonPage({ label, ...props }: { label: string; disabled: boolean; onClick: () => void }) {
+  return <button type="button" {...props}>{label}</button>;
 }
 export const shortId = (id: string) => id.length > 16 ? id.slice(0, 8) + '…' + id.slice(-4) : id;
 export function unavailableReason(issues: readonly string[]) {

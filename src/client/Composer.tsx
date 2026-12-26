@@ -3,7 +3,7 @@ import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives';
 import type { MessageRange } from '../core/excerpts.js';
 import type { SelectorBlock } from '../dsh/selectorTypes.js';
 import { UiError, type SelectorApi } from './api.js';
-import { buildRequest, cardsFor, editHistory, emptyBoard, makeCard, pieceOf, resolveBoard, sourceIds, startHistory,
+import { buildRequest, cardsFor, editHistory, emptyBoard, makeCard, pageStart, pieceOf, resolveBoard, sourceIds, startHistory,
   totalPieces, type Card, type Edit, type ResolvedCard } from './board.js';
 import { BoardPane, CardContents, type Drag } from './BoardPane.js';
 import { Glyph, shortId } from './controls.js';
@@ -37,6 +37,7 @@ export function Composer({ api, onBusy, navigation, request: linkedSource }: {
   const [dialog, setDialog] = useState<Dialog>();
   const [status, setStatus] = useState('');
   const [staged, setStaged] = useState(0);
+  const [boardIndex, setBoardIndex] = useState(0);
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -108,10 +109,14 @@ export function Composer({ api, onBusy, navigation, request: linkedSource }: {
         clear: '已清空编排，可撤销', move: '已调整顺序', workspace: '已更新工作区', replace: '已载入方案',
       }[action.type];
       notify(message);
+      if (action.type === 'replace' || action.type === 'clear') setBoardIndex(0);
+      if (action.type === 'move') setBoardIndex(action.to);
       if (action.type === 'insert' || action.type === 'duplicate' || action.type === 'split') {
         const target = action.type === 'insert' ? next.board.cards.indexOf(action.cards[0])
           : history.board.cards.findIndex(c => c.key === action.key) + (action.type === 'duplicate' ? 1 : 0);
-        requestAnimationFrame(() => boardEl.current?.querySelectorAll('[data-hc-row]')[target]?.scrollIntoView({ block: 'nearest' }));
+        setBoardIndex(target);
+        const local = target - pageStart(target, next.board.cards.length);
+        requestAnimationFrame(() => boardEl.current?.querySelectorAll('[data-hc-row]')[local]?.scrollIntoView({ block: 'nearest' }));
       }
       return true;
     } catch (e) { setError(readable(e)); return false; }
@@ -224,7 +229,7 @@ export function Composer({ api, onBusy, navigation, request: linkedSource }: {
   function newBoard() {
     if (pending.current || busy || !receipt?.targetId) return;
     setHistory(editHistory(history, { type: 'clear' })); setTitle(''); setReceipt(undefined);
-    setInvalidated(false); setSmallPane('source'); setLocate(undefined); setDrag(null);
+    setInvalidated(false); setSmallPane('source'); setLocate(undefined); setDrag(null); setBoardIndex(0);
     void sources.choose(''); void sources.refresh(); notify('已开始新编排');
   }
   function handleKey(e: React.KeyboardEvent) {
@@ -272,6 +277,7 @@ export function Composer({ api, onBusy, navigation, request: linkedSource }: {
     <div className="hc-columns">
       <SourcePane {...sourceProps} />
       <BoardPane history={history} resolved={content.resolved} sourceIds={ids} names={names} locked={locked}
+        start={pageStart(boardIndex, board.cards.length)} onPage={setBoardIndex}
         focusBoard={boardEl} drag={drag} startDrag={startDrag} endDrag={() => setDrag(null)} edit={edit}
         verify={() => void verify()} inspect={row => setDialog({ kind: 'inspect', row })}
         excerpt={row => setDialog({ kind: 'excerpt', sourceId: row.card.sourceId, key: row.card.key, block: row.pieces[0].block, ranges: row.pieces[0].piece.ranges })}

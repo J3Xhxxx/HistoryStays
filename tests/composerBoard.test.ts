@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRequest, cardsFor, dropIndex, editHistory, indexView, resolveBoard, sourceIds, sourceLetter, sourceOffset, startHistory, totalPieces, type History } from '../src/client/board.js';
+import { buildRequest, cardsFor, dropIndex, editHistory, indexView, pageStart, resolveBoard, sourceIds, sourceLetter, sourceOffset, startHistory, totalPieces, type History } from '../src/client/board.js';
 import { newRecipe, readDraft, readRecipe, listRecipes, removeRecipe, saveRecipe } from '../src/client/recipes.js';
 import { digest } from '../src/core/contextBlock.js';
 import type { SelectorBlock } from '../src/dsh/selectorTypes.js';
@@ -78,6 +78,22 @@ test('unavailable and silently changed sources block preview and creation instea
   assert.throws(() => buildRequest(startHistory().board, views, '', 'r'), /加入/);
   assert.equal(sourceOffset('a\r\nb\r\n尾', 4), 6);
   assert.equal(sourceOffset('🎧\n尾', 3), 3);
+});
+
+test('moving across pages keeps every message, including hidden earlier and later cards', () => {
+  const blocks = Array.from({ length: 84 }, (_, i) => ({ ...a.blocks[0], id: digest(['A', i]), chronology: i,
+    originIndex: i, originTurnId: 'turn-' + i, fingerprint: digest(['turn', i]) }));
+  const longView = indexView({ ...a, blocks });
+  const data = new Map([['A', longView]]);
+  let h = editHistory(startHistory(), { type: 'insert', cards: cardsFor('A', blocks, false) });
+  h = editHistory(h, { type: 'move', key: h.board.cards[0].key, to: 83 });
+  const content = resolveBoard(h.board, data);
+  assert.equal(pageStart(83, h.board.cards.length), 50);
+  assert.equal(content.messages.length, 168);
+  assert.equal(content.turns.at(-1)?.piece.chronology, 0);
+  assert.deepEqual(buildRequest(h.board, data, '', 'move-84').items.map(i => i.blockId),
+    [...blocks.slice(1), blocks[0]].map(b => b.id));
+  assert.equal(pageStart(83, 50), 0, 'Shrinking a list must not strand the editor on an empty page');
 });
 
 test('saved plans retain reference order only, reject malformed metadata, and remove only one named plan', () => {

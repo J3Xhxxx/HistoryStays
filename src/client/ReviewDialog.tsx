@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Button, Input, Modal, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives';
-import { sourceIds, sourceLetter, type Board, type Views, type resolveBoard } from './board.js';
-import { Glyph, Origin, shortId, Transcript } from './controls.js';
+import { PAGE_SIZE, sourceIds, sourceLetter, type Board, type Views, type resolveBoard } from './board.js';
+import { Glyph, Origin, Pager, shortId, Transcript } from './controls.js';
 
 export interface ReviewProps {
   board: Board;
@@ -26,7 +26,7 @@ export function ReviewDialog({ board, views, content, names, title, busy, staged
     try { setCopied(await writeClipboard(text) ? '已复制问答文本' : '未能写入剪贴板'); }
     catch { setCopied('未能写入剪贴板'); }
   }
-  let index = 0;
+  const [start, setStart] = useState(0);
   return <Modal open title="预览新会话" closeLabel="关闭预览" onClose={() => { if (!busy) onClose(); }}
     className="hc-modal hc-review" contentClassName="hc-modal-content"
     footer={<><Button onClick={onClose} disabled={busy}>返回编排</Button>
@@ -51,14 +51,15 @@ export function ReviewDialog({ board, views, content, names, title, busy, staged
       <p className="hc-hint">以下问答将按此顺序进入新会话。标题、来源标签和序号不会作为消息发送。原会话保持不变。</p>
       {staged > 0 && <p className="hc-repeats">素材区还有 {staged} 轮仅勾选，未加入本次编排。需要它们时，请返回并点击「逐轮加入」或「合为一组」。</p>}
       {content.repeats > 0 && <p className="hc-repeats">其中 {content.repeats} 轮重复引用了相同原文，创建时会按编排保留每一份。</p>}
-      {content.resolved.flatMap(({ card, pieces }) => pieces.map(({ piece, block, messages, repeatOf }) =>
-        <section key={card.key + '-' + index} className="hc-preview-turn">
-          <div className="hc-preview-label"><strong>{++index}</strong>
-            <span>{sourceLetter(sources.indexOf(card.sourceId))} · {names.get(card.sourceId) || shortId(card.sourceId)} · Q{piece.chronology}</span>{piece.ranges && <span className="hc-clip">摘取</span>}
+      <Pager label="消息预览" total={content.turns.length} start={start} onChange={setStart} />
+      {content.turns.slice(start, start + PAGE_SIZE).map(({ piece, sourceId, block, messages, repeatOf }, index) =>
+        <section key={start + index} className="hc-preview-turn">
+          <div className="hc-preview-label"><strong>{start + index + 1}</strong>
+            <span>{sourceLetter(sources.indexOf(sourceId))} · {names.get(sourceId) || shortId(sourceId)} · Q{piece.chronology}</span>{piece.ranges && <span className="hc-clip">摘取</span>}
             {repeatOf && <span className="hc-clip">与第 {repeatOf} 轮相同</span>}
             <Origin block={block} /></div>
           <Transcript messages={messages} />
-        </section>))}
+        </section>)}
     </div>
   </Modal>;
 }

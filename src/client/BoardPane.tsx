@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives';
-import { compact, Glyph, Origin, shortId, Tool, Transcript } from './controls.js';
-import { dropIndex, sourceLetter, totalPieces, type Card, type Edit, type History, type ResolvedCard } from './board.js';
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives';
+import { compact, Glyph, Origin, Pager, shortId, Tool, Transcript } from './controls.js';
+import { dropIndex, PAGE_SIZE, sourceLetter, totalPieces, type Card, type Edit, type History, type ResolvedCard } from './board.js';
 
 export type Drag = { kind: 'add'; cards: Card[] } | { kind: 'move'; key: string } | { kind: 'session'; id: string };
 interface Props {
@@ -20,14 +20,19 @@ interface Props {
   reveal: (card: Card) => void;
   verify: () => void;
   focusBoard: React.RefObject<HTMLDivElement>;
+  start: number;
+  onPage: (index: number) => void;
 }
 
 const ordinal = (value: number) => String(value).padStart(2, '0');
 export function BoardPane(props: Props) {
   const { history: h, resolved, sourceIds, names, locked, drag, startDrag, endDrag, edit, inspect, excerpt, reveal, verify, focusBoard } = props;
   const [boundary, setBoundary] = useState<number>();
+  const [position, setPosition] = useState<{ key: string; from: number; value: string }>();
   const list = useRef<HTMLDivElement>(null);
   const cards = h.board.cards;
+  const { start, onPage } = props;
+  const end = Math.min(cards.length, start + PAGE_SIZE);
   const from = drag?.kind === 'move' ? cards.findIndex(c => c.key === drag.key) : -1;
   const ids = new Map(sourceIds.map((id, i) => [id, i]));
   function dragOver(e: React.DragEvent) {
@@ -42,13 +47,13 @@ export function BoardPane(props: Props) {
   function findBoundary(clientY: number) {
     const rows = list.current?.children;
     if (!rows) return cards.length;
-    let low = 0, high = cards.length;
+    let low = 0, high = end - start;
     while (low < high) {
       const i = Math.floor((low + high) / 2);
       const rect = rows[i].getBoundingClientRect();
       if (clientY < rect.top + rect.height / 2) high = i; else low = i + 1;
     }
-    return low;
+    return start + low;
   }
   function drop(e: React.DragEvent) {
     if (!drag || locked) return;
@@ -78,8 +83,9 @@ export function BoardPane(props: Props) {
         </div>
       </div>
       <div className="hc-hint">{cards.length ? '从上到下发送 · 拖动手柄或按 Alt + ↑ ↓ 调整顺序' : '拖入问答，或把整个会话作为一组加入。'}</div>
+      <Pager label="编排" total={cards.length} start={start} onChange={onPage} />
     </div>
-    <div className={'hc-scroll hc-board-list' + (drag ? ' hc-dropping' : '')} ref={list}
+    <div key={start} className={'hc-scroll hc-board-list' + (drag ? ' hc-dropping' : '')} ref={list}
       onDragOver={dragOver} onDrop={drop}
       onDragLeave={e => { if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setBoundary(undefined); }}>
       {!cards.length && <div className="hc-empty">
@@ -96,7 +102,8 @@ export function BoardPane(props: Props) {
         <h3>{drag ? '松开，加入第一块' : '从一段对话开始'}</h3>
         <p>选取需要的问答，再切换到其他会话继续拼接。原会话始终保留。</p>
       </div>}
-      {resolved.map((row, index) => {
+      {resolved.slice(start, end).map((row, localIndex) => {
+        const index = start + localIndex;
         const { card, pieces, problem } = row;
         const group = card.pieces.length > 1;
         const first = pieces[0];
@@ -105,7 +112,7 @@ export function BoardPane(props: Props) {
         const label = '第 ' + (index + 1) + ' 块';
         return <article key={card.key} data-hc-row={card.key} tabIndex={0} aria-label={label}
           className={['hc-card', group ? 'hc-group' : '', problem ? 'hc-problem' : '', drag && from === index ? 'hc-lifted' : '',
-            drag && boundary === index ? 'hc-before' : '', drag && boundary === cards.length && index === cards.length - 1 ? 'hc-after' : ''].join(' ')}
+            drag && boundary === index ? 'hc-before' : '', drag && boundary === end && index === end - 1 ? 'hc-after' : ''].join(' ')}
           onKeyDown={e => {
             if (!e.altKey || locked || !['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
             e.preventDefault(); e.stopPropagation();
@@ -135,9 +142,11 @@ export function BoardPane(props: Props) {
               {!group && <Origin block={first.block} />}
             </>}
             <div className="hc-edit-row">
-              {group ? <Button size="sm" icon={<Glyph name="split" size={14} />} disabled={locked}
+              <div className="hc-actions">{group ? <Button size="sm" icon={<Glyph name="split" size={14} />} disabled={locked}
                 aria-label={'拆分' + label} onClick={() => edit({ type: 'split', key: card.key })}>拆分</Button>
                 : <Button size="sm" disabled={locked || !!problem} aria-label={'摘取' + label} onClick={() => excerpt(row)}>摘取</Button>}
+              {cards.length > 4 && <Button size="sm" disabled={locked} aria-label={label + '移到指定位置'}
+                onClick={() => setPosition({ key: card.key, from: index, value: String(index + 1) })}>移到…</Button>}</div>
               <div className="hc-actions">
                 <Tool name="up" label={'上移' + label} disabled={locked || index === 0} onClick={() => move(card.key, index - 1)} />
                 <Tool name="down" label={'下移' + label} disabled={locked || index === cards.length - 1} onClick={() => move(card.key, index + 1)} />
@@ -150,11 +159,27 @@ export function BoardPane(props: Props) {
       })}
       {!!cards.length && <div className="hc-board-end" aria-hidden="true"><Glyph name="check" size={13} /> 共 {totalPieces(h.board)} 轮问答</div>}
     </div>
+    {position && <Modal open title={'移动第 ' + (position.from + 1) + ' 块'} closeLabel="取消移动" onClose={() => setPosition(undefined)}
+      className="hc-modal hc-position" contentClassName="hc-modal-content">
+      <form className="hc-position-form" onSubmit={e => {
+        e.preventDefault();
+        const next = Number(position.value);
+        if (locked || !Number.isSafeInteger(next) || next < 1 || next > cards.length) return;
+        setPosition(undefined); move(position.key, next - 1);
+      }}>
+        <label>目标位置（1–{cards.length}）<input type="number" min={1} max={cards.length} step={1} required
+          aria-label="目标位置" data-modal-autofocus value={position.value} onFocus={e => e.target.select()}
+          onChange={e => setPosition({ ...position, value: e.target.value })} /></label>
+        <Button type="submit" variant="primary" disabled={locked}>移动</Button>
+      </form>
+    </Modal>}
   </section>;
 }
 
 export function CardContents({ row }: { row: ResolvedCard }) {
-  return <>{row.pieces.map(({ block, messages }, i) => <section key={i} className="hc-preview-turn">
+  const [start, setStart] = useState(0);
+  return <><Pager label="积木内容" total={row.pieces.length} start={start} onChange={setStart} />
+    {row.pieces.slice(start, start + PAGE_SIZE).map(({ block, messages }, i) => <section key={start + i} className="hc-preview-turn">
     <div className="hc-inline"><strong>Q{block.chronology}</strong><Origin block={block} /></div>
     <Transcript messages={messages} />
   </section>)}</>;

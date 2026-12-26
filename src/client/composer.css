@@ -128,7 +128,16 @@
 .hc-card-summary { display: block; width: 100%; margin-bottom: 5px; }
 .hc-card-summary:hover .hc-question { color: var(--hc-blue); }
 .hc-edit-row { margin-top: 8px; }
-.hc-edit-row > button { color: var(--hc-muted); }
+.hc-edit-row > .hc-actions:first-child button { color: var(--hc-muted); padding-inline: 6px; }
+.hc-edit-row { flex-wrap: wrap; }
+.hc-pager, .hc-position-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hc-pager { justify-content: center; font-size: 12px; }
+.hc-pager button { padding: 4px 7px; border: 0; background: none; color: var(--hc-muted); }
+.hc-pager button:disabled { opacity: .4; }
+.hc-pager select, .hc-position-form input { background: var(--hc-paper); color: var(--hc-ink); border: 1px solid var(--hc-line); border-radius: 6px; padding: 5px 8px; }
+.hc-position-form { justify-content: space-between; }
+.hc-position-form input { width: 90px; margin-left: 8px; }
+.hc-modal.hc-position { width: min(390px, 100%); }
 .hc-board-end { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: var(--hc-muted); padding: 4px 0 12px; }
 .hc-notice, .hc-footer { padding: 14px 24px; border-top: 1px solid var(--hc-line); flex-wrap: wrap; }
 .hc-footer-text { flex: 1; min-width: 125px; font-size: 13px; }

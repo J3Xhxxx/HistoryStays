@@ -2,7 +2,7 @@
 
 ## v0.0.5 · Visual context composer · 2026-12-26 UTC
 
-Windows, Node 24.14.1, npm 11.11.0 and the installed Harness 0.2.0-rc.2 desktop runtime. Clean `npm ci`, server/client build and all **77 tests** passed. The final lockfile uses semver 7.8.6 and ws 8.23.4 for the development tooling. npm reported zero vulnerabilities and no dependency problems. The Codex CLI help still reports HistoryStays v0.0.5. No new Codex model run was needed for this Harness change.
+Windows, Node 24.14.1, npm 11.11.0 and the installed Harness 0.2.0-rc.2 desktop runtime. Clean `npm ci`, server/client build and all **78 tests** passed. The final lockfile uses semver 7.8.6 and ws 8.23.4 for the development tooling. npm reported zero vulnerabilities and no dependency problems. The Codex CLI help still reports HistoryStays v0.0.5. No new Codex model run was needed for this Harness change.
 
 **Real model check.** The independent development profile used `deepseek-official/deepseek-flash` with reasoning off, tools disabled, a 300-token output limit and exactly five calls. No Astra calls or global model/API changes. A and X were synthetic conversations persisted through the official Session API. B was a chronological branch of A with two real native follow-up turns. C interleaved X and B using the same reference builder as the editor.
 
@@ -25,6 +25,8 @@ The two exclusion answers contained UNKNOWN. Before sending C requests the runne
 Playwright checked both light and dark modes, widths of 465–1536 px, drag insertion and full-session drops, split, copy, undo, keyboard movement, filtering, original-source navigation, duplicate hints, saved-plan load/append and recovery after a lost response and page reload. The failure check deliberately forwarded one compose request and aborted the response. The read-only lookup recovered the previously persisted two-turn target. The earlier four-turn target was `hsd_0bab5141-86d1-4228-9e7c-8ff873edc8a9`. The chronological selector still displayed Q0 → Q3 for reverse clicks. The session menu opened the requested source even during initial restoration of a five-card draft.
 
 The isolated demo listed only five fixtures before testing. Empty and incomplete turns could not be added. In an 85-turn transcript, search found Q70 beyond the first 60 results. Both mouse and keyboard selected Chinese text, an emoji and a code line from a long reply. The created target read back with exactly the selected two lines and the original CRLF. A second example combined three sources into four cards, six turns and twelve visible messages. The created chat and subsequent inherited history matched the preview. Local screenshots are under `output/playwright/`. Test sessions are retained.
+
+For the long-board check, the isolated Web demo dropped a whole 85-turn session into the editor, skipped the one unavailable turn, split the group and moved the first card to position 84. The two preview pages contained 168 messages in total. The new session showed 84 turns, and rereading Q83 recovered the original Q0. Paging never filtered the compiled request.
 
 ## v0.0.4 graphical context selector — 2026-10-24
 

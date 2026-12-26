@@ -12,6 +12,11 @@ export interface Piece {
 export interface Card { key: string; sourceId: string; pieces: Piece[] }
 export interface Board { workspaceId: string; cards: Card[]; sourceOrder?: string[] }
 export interface History { past: Board[]; board: Board; future: Board[] }
+export const PAGE_SIZE = 50;
+export function pageStart(index: number, size: number) {
+  const bounded = Math.max(0, Math.min(index, size - 1));
+  return Math.floor(bounded / PAGE_SIZE) * PAGE_SIZE;
+}
 export type Edit =
   | { type: 'insert'; cards: Card[]; at?: number }
   | { type: 'move'; key: string; to: number }
@@ -101,6 +106,7 @@ export type View = SelectorPreview & { byId: ReadonlyMap<string, SelectorBlock> 
 export const indexView = (p: SelectorPreview): View => ({ ...p, byId: new Map(p.blocks.map(b => [b.id, b])) });
 export type Views = ReadonlyMap<string, View>;
 export interface ResolvedPiece {
+  sourceId: string;
   piece: Piece;
   block: SelectorBlock;
   messages: SelectorBlock['messages'];
@@ -115,7 +121,7 @@ export function resolveCard(card: Card, view?: View): ResolvedCard {
     if (!block || block.fingerprint !== piece.fingerprint || block.chronology !== piece.chronology || block.issues.length) {
       return { card, pieces: [], problem: 'Q' + piece.chronology + ' 已变化或不可用。请从来源重新加入，或移除此块。' };
     }
-    try { pieces.push({ piece, block, messages: extractMessages(block.messages, piece.ranges) }); }
+    try { pieces.push({ sourceId: card.sourceId, piece, block, messages: extractMessages(block.messages, piece.ranges) }); }
     catch { return { card, pieces: [], problem: '摘取范围无效。请重新加入这轮问答。' }; }
   }
   return { card, pieces };
