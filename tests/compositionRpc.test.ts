@@ -141,4 +141,28 @@ test('lost ordered reply and unknown persistence results can only be looked up, 
     (e: unknown) => e instanceof UiError && e.targetId === outcome.targetId && !e.message.includes('Private'));
   assert.equal(f.calls.writes, 2);
   assert.equal(f.calls.closes, 2);
+  await assert.rejects(f.api.compose(request), code('WRITE_UNCONFIRMED'));
+  assert.equal(f.calls.writes, 2, 'Later delivery of the same request cannot retry the failed flush');
+});
+
+test('browser refuses stale plugin shapes and malformed receipts without retrying writes', async t => {
+  const f = await fixture(); t.after(() => f.fiber.dispose());
+  let reply: unknown; let count = 0;
+  const browser = selectorApi(async () => { count++; return { ok: true, value: { ok: true, value: reply } }; }, async () => {});
+  reply = [{ title: 'No ID' }];
+  await assert.rejects(browser.list(), code('protocol'));
+  for (const preview of [
+    { ...f.a, workspace: undefined }, { ...f.a, sourceId: f.b.sourceId },
+    { ...f.a, blocks: [{ ...f.a.blocks[0], fingerprint: undefined }] },
+    { ...f.a, blocks: [{ ...f.a.blocks[0], assistantText: 'mismatched text' }] },
+    { ...f.a, blocks: [{ ...f.a.blocks[0], messages: [] }] },
+  ]) {
+    reply = preview;
+    await assert.rejects(browser.preview('a'), code('protocol'));
+  }
+  count = 0;
+  reply = { targetId: 'hsd_bad', sourceId: 'a', selectedChronology: [2] };
+  await assert.rejects(browser.compose(f.request), code('protocol'));
+  assert.equal(count, 1);
+  assert.equal(f.calls.writes, 0);
 });
