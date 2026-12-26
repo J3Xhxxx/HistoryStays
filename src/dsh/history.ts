@@ -1,8 +1,8 @@
 import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session';
 import type { AssistantProviderMetadata } from '@deepseek-ai/dsh-llm';
-import { digest, nativeBlock, type ContextBlock } from '../core/contextBlock.js';
+import { digest, nativeBlock } from '../core/contextBlock.js';
 import type { ContextMessage, ContextTurn } from '../core/types.js';
-import { parseRecord, type LineageRecord } from '../lineage/schema.js';
+import { parseDshLineage, type DshBlock, type DshLineage } from './composition.js';
 
 export const LINEAGE_EVENT = 'historystays/lineage';
 export interface DshMessage extends ContextMessage {
@@ -11,7 +11,7 @@ export interface DshMessage extends ContextMessage {
 }
 export interface DshSnapshot { session: SessionHeader; events: readonly SessionEvent[] }
 declare module '@deepseek-ai/dsh-session/types' {
-  interface SessionEventMap { 'historystays/lineage': LineageRecord }
+  interface SessionEventMap { 'historystays/lineage': DshLineage }
 }
 export interface DshTurn extends ContextTurn { messageIds: string[]; messages: DshMessage[] }
 
@@ -59,11 +59,11 @@ export function normalizeDsh(snapshot: DshSnapshot): DshTurn[] {
 }
 
 /** Seeds are visible in Harness history. Match exact message IDs, never text alone. */
-export function reconstructDsh(snapshot: DshSnapshot): ContextBlock[] {
+export function reconstructDsh(snapshot: DshSnapshot): DshBlock[] {
   const markers = snapshot.events.filter(e => e.type === LINEAGE_EVENT);
   if (markers.length > 1) throw new Error('Multiple HistoryStays lineage records; refusing ambiguous history');
   if (!markers.length && snapshot.session.id.startsWith('hsd_')) throw new Error('Missing HistoryStays lineage record');
-  const record = markers.length ? parseRecord(markers[0].data, snapshot.session.id) : null;
+  const record = markers.length ? parseDshLineage(markers[0].data, snapshot.session.id) : null;
   if (record && !record.compilerVersion.startsWith('dsh/')) throw new Error('Incompatible HistoryStays compiler');
   const turns = normalizeDsh(snapshot);
   const inherited = record?.selectedBlocks ?? [];
@@ -72,14 +72,26 @@ export function reconstructDsh(snapshot: DshSnapshot): ContextBlock[] {
     if (allIds.has(id)) throw new Error('Duplicate dsh message identity');
     allIds.add(id);
   }
-  const blocks: ContextBlock[] = [];
+  const blocks: DshBlock[] = [];
   // The recorded seed is a complete prefix. A partial/moved/replaced seed fails closed.
   for (const [index, stored] of inherited.entries()) {
     const t = turns[index];
     if (!t || t.issues.length || digest(t.messageIds) !== digest(stored.injectedItemIds)
       || digest(t.messages) !== stored.contentHash) throw new Error('HistoryStays seed/lineage mismatch; restore a trusted session backup');
-    blocks.push({ ...nativeBlock(t), id: stored.id, originThreadId: stored.originThreadId,
-      originTurnId: stored.originTurnId, originIndex: stored.originIndex, provenance: 'inherited' });
+    const block: DshBlock = { ...nativeBlock(t), id: stored.id, originThreadId: stored.originThreadId,
+      originTurnId: stored.originTurnId, originIndex: stored.originIndex, provenance: 'inherited' };
+    if (record?.schemaVersion === 2) {
+      const composed = record.selectedBlocks[index];
+      if (composed.originRanges.some((r, i) => r.end - r.start !== t.messages[i].text.length)) {
+        throw new Error('HistoryStays excerpt/lineage mismatch');
+      }
+      block.originRanges = composed.originRanges;
+      block.excerpted = composed.excerpted;
+      block.via = { sourceId: composed.selectedFromThreadId, chronology: composed.selectedFromChronology };
+    } else if (record) {
+      block.via = { sourceId: record.sourceThreadId, chronology: stored.selectedFromChronology };
+    }
+    blocks.push(block);
   }
   turns.slice(inherited.length).forEach((t, index) => blocks.push(nativeBlock({ ...t, index }, blocks.length)));
   return blocks;
