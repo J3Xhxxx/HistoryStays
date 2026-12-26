@@ -1,5 +1,31 @@
 # Local validation
 
+## v0.0.5 · Visual context composer · 2026-12-26 UTC
+
+Windows, Node 24.14.1, npm 11.11.0 and the installed Harness 0.2.0-rc.2 desktop runtime. Clean `npm ci`, server/client build and all **77 tests** passed. The final lockfile uses semver 7.8.6 and ws 8.23.4 for the development tooling. npm reported zero vulnerabilities and no dependency problems. The Codex CLI help still reports HistoryStays v0.0.5. No new Codex model run was needed for this Harness change.
+
+**Real model check.** The independent development profile used `deepseek-official/deepseek-flash` with reasoning off, tools disabled, a 300-token output limit and exactly five calls. No Astra calls or global model/API changes. A and X were synthetic conversations persisted through the official Session API. B was a chronological branch of A with two real native follow-up turns. C interleaved X and B using the same reference builder as the editor.
+
+| New position | Source at selection time | Fact recalled in order |
+| --- | --- | --- |
+| 1 | X Q1, both user and assistant clipped | cobalt, with KESTREL from the assistant only |
+| 2 | B Q5, native | snapshot plus unit tests |
+| 3 | B Q3, inherited from A Q5 | source locations |
+| 4 | X Q0 | tarball |
+| 5 | B Q1, inherited from A Q3 | recursive descent |
+
+The two exclusion answers contained UNKNOWN. Before sending C requests the runner compared the ordered user/assistant text and roles with the editor preview. It checked that the omitted codename, discarded random value, clipped random annotation, unused facts and title were absent. It also checked independent workspace selection, preserved origin IDs, A/B/X source revisions, fresh-process C resume and another branch with an intentional duplicate. That branch left C unchanged and gave both occurrences distinct IDs.
+
+- A `hs-test-a-969c382e-1856-4811-a97b-7800244dfdf7`, X `hs-test-mix-18c8638e-ec13-410d-a5fd-b38f72eea792`
+- B `hsd_1db0d12b-892b-4880-9b51-afaacc719013`, C `hsd_99406503-1a1b-4337-8040-ca14d647ab4e`
+- Local reports in `artifacts/dsh-acceptance-c1c96fe9-00bf-4a61-b464-f091a9299f38/` and `artifacts/dsh-integration-a22ce7c5-8601-4376-9163-8e3f8a63994f/`. The latter used an isolated DSH home and three processes with zero model calls.
+
+**Desktop and browser checks.** The bundled CLI registered the local v0.0.5 package in the desktop profile. On Windows the native DSH window exposed both panel modes, loaded the real acceptance C, showed its excerpt, added eight turns as one group, split into eight, moved Q1 above Q0 and previewed that order. Test edits were undone and the original empty board restored. The later session-menu shortcut, final browser validation and the creation/navigation tests below were exercised in the actual Harness Web UI. The desktop window was not forcibly reloaded over an active personal conversation.
+
+Playwright checked both light and dark modes, widths of 465–1536 px, drag insertion and full-session drops, split, copy, undo, keyboard movement, filtering, original-source navigation, duplicate hints, saved-plan load/append and recovery after a lost response and page reload. The failure check deliberately forwarded one compose request and aborted the response. The read-only lookup recovered the previously persisted two-turn target. The earlier four-turn target was `hsd_0bab5141-86d1-4228-9e7c-8ff873edc8a9`. The chronological selector still displayed Q0 → Q3 for reverse clicks. The session menu opened the requested source even during initial restoration of a five-card draft.
+
+The isolated demo listed only five fixtures before testing. Empty and incomplete turns could not be added. In an 85-turn transcript, search found Q70 beyond the first 60 results. Both mouse and keyboard selected Chinese text, an emoji and a code line from a long reply. The created target read back with exactly the selected two lines and the original CRLF. A second example combined three sources into four cards, six turns and twelve visible messages. The created chat and subsequent inherited history matched the preview. Local screenshots are under `output/playwright/`. Test sessions are retained.
+
 ## v0.0.4 graphical context selector — 2026-10-24
 
 Target: the installed desktop DSH **0.2.0-rc.2** runtime, launched with its official bundled CLI into the independent `historystays-dev` Web profile. The native client uses the same official slots, sidebar, React 18, components and authenticated transport as Harness. The Electron desktop window was not visually automated; the browser results below are from the real Harness Web host, not a mock UI.

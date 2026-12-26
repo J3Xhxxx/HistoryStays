@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.0.4 — Unreleased
+## 0.0.5 — Unreleased
+
+- Open a Harness session from its sidebar menu and arrange whole conversations, groups and individual Q/A turns in one editor.
+- Mix sources in explicit order, trim visible text, split or copy groups, drag to insert, use keyboard movement and undo or redo.
+- Preview the exact messages, check repeated references, choose the workspace and name a new session before opening it.
+- Keep named plans locally as references and restore the current tab's draft and pending receipt after reload.
+- Preserve original turn identity and text ranges in v2 lineage across repeated branching. Continue to read v1 history and keep chronological selection available.
+- Add an isolated Chinese demo, no-model integration in a fresh DSH home, and a five-call Flash acceptance test that checks actual outgoing messages and excluded fragments.
+
+## 0.0.4
 
 - Add a native HistoryStays sidebar entry and global Harness main panel, available without an active chat.
 - Search sessions, select turns with checkboxes, expand visible messages, inspect inherited/native provenance, and preview selected context in chronology.

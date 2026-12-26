@@ -6,37 +6,44 @@ Context version control for AI coding agents.
 
 History stays. Context changes.
 
-当前开发版本：**v0.0.4 — DeepSeek Harness 可视化上下文选择**。保留 Codex adapter；本轮优先在 Harness 中使用和验证。稳定技术验证版本保存在 Git tag `v0.0.1`。
+**v0.0.5 · DeepSeek Harness 上下文编排**。把一轮问答或整段对话当成积木，从多个会话抽取、组合和重排，在新的 DSH 会话中继续。源会话保持不变。
 
 ```text
-Full conversation
-Q0 Q1 Q2 Q3 Q4 Q5 Q6 Q7 Q8 Q9
+产品决策     A0  A1  A2  A3  A4  A5
+同步接口     B0  B1  B2
+验收清单     C0  C1  C2  C3
 
-Selected context
-   Q1    Q3 Q4 Q5 Q6 Q7    Q9
+新会话       A0 → A2（摘取）→ [B0 · B1 · B2] → C3
 ```
 
-从本机 conversation 中选择历史 turns，把其中的用户文本和可见回答编译为一个新 session 的 model-visible history。完整 source history 保持不变。目前支持 DeepSeek Harness 和 Codex，二者使用各自的官方接口，不支持跨 provider 搬运会话。
+| 入口 | 可以做什么 | 新会话的历史顺序 |
+| --- | --- | --- |
+| DSH · 自由编排 | 多会话、整组、摘取原文、复制、重排、保存方案 | 按编排区从上到下展开 |
+| DSH · 按原顺序 / 斜杠命令 | 从单个会话选择已完成的问答 | 按来源顺序 |
+| Codex CLI | 从单个 thread 选择继承和本地问答 | 按来源顺序 |
+
+HistoryStays 通过宿主的官方接口写入新会话。只复制保留的用户文本和可见回答，不把来源标签、未选问答或工具轨迹交给模型。当前不支持跨 Codex / Harness 搬运会话。
 
 ## 先试用 DeepSeek Harness
 
-需要 Node 22.13+、npm 和已配置 API 的 **dsh 0.2.0-rc.2**。不需要 Codex，也不需要 Astra。
+需要 Node 22.13+、npm 和 **DSH 0.2.0-rc.2**。首次试用可以运行隔离演示，选择“稍后配置”跳过 API Key 设置。演示在独立目录中生成五份示例材料，禁用模型请求。
 
 ```powershell
 npm ci
-npm run dsh:web
+npm run dsh:demo
 ```
 
-脚本优先使用 Windows 桌面安装自带的同版本 runtime，在独立的 `historystays-dev` profile 临时加载插件并启动 Harness 自带的 Web 界面，打印本机地址。可通过 `HISTORYSTAYS_DSH_PROFILE` 指定其他非 desktop profile。`0.2` 的 desktop profile 专供 Electron 使用，不能由 CLI 启动；测试不修改模型或 API 配置。桌面插件安装方式见 [Harness 使用说明](docs/DEEPSEEK.md)。
+打开终端打印的本机地址。要用自己的会话和模型，可运行 `npm run dsh:web`，或按 [Harness 使用说明](docs/DEEPSEEK.md) 把插件安装到桌面版。Windows 脚本优先使用桌面自带的 runtime。Web 调试默认使用 `historystays-dev` profile，沿用本机 DSH 数据目录。可通过 `HISTORYSTAYS_DSH_PROFILE` 指定其他非 desktop profile。
 
-在 Harness 左侧栏点击 **HistoryStays**。侧栏收起时显示分支图标，展开侧栏可看到名称；不需要先打开聊天。
+在左侧栏点击 **HistoryStays**，或打开任意会话的 **… → 用 HistoryStays 编排**。操作面板不会向来源会话写入指令。
 
-1. 搜索并选择源会话。
-2. 勾选要保留的问答；展开完整内容，查看 `inherited` / `native` 和原始来源。
-3. 用“仅看已选”检查内容，底部始终按历史顺序显示选择结果。
-4. 点击“创建并打开新会话”，在新会话中继续工作；它也可以再次作为源，形成 A → B → C。
+1. 从“会话素材”拖入整段对话，或点击会话搜索问答，点“加入”。勾选多轮后，可选择“逐轮加入”或“合为一组”。
+2. 点“摘取”，选中原文中的一段并点“只保留选中部分”。预览本块后应用。每轮至少保留一条提问和一条回答。
+3. 切换来源，继续加入。拖动六点手柄调整顺序，也可用上移、下移、复制、移除、拆分和撤销。点击积木上的来源标签回到对应问答。
+4. “我的方案”可以保存、载入或追加编排。方案保存本地引用，重新载入时核对原文。
+5. 点“预览并创建”，检查逐条消息、标题和工作区。点“创建并打开新会话”后即可继续对话，也可以再次分支。演示环境只用于验证编排和创建。
 
-图形面板通过 Harness 的官方认证连接操作，无需单独的操作会话，也不会把选择操作记入源对话。预览有效期为 30 分钟；源内容变化后必须重新读取。同一次创建请求的重复提交不会重复注入。
+预览最长有效 30 分钟。源会话变化后点击“核对来源”，只要保留的原文没变，就能继续使用原来的编排。如果创建回执丢失，先点“查询上次创建结果”。查询只读，不会重复创建。
 
 保留斜杠命令作为备用入口；使用它时仍需在**单独新建的操作会话**中输入：
 
@@ -61,7 +68,8 @@ Harness 验收默认 `deepseek-flash`、reasoning `off`；使用 `HISTORYSTAYS_D
 Harness native event history + log-only HistoryStays lineage
   → ContextBlock[] (inherited + native)
   → native HistoryStays panel → authenticated Typert RPC
-  → server-issued preview → selection → chronological validation
+  → server-issued previews → ordered blocks / chronological selection
+  → validate references, original text ranges and source revisions
   → Harness Context Compiler
   → new persistent session (selected text + lineage event)
   → refresh session directory → open / continue / branch again
@@ -72,9 +80,9 @@ Harness native event history + log-only HistoryStays lineage
 ## 为什么需要 selective context
 
 历史记录包含实验、重试、已经放弃的方向。继续工作时，我们有时只需要其中一部分讨论。
-选择 Q1、Q3–Q7、Q9，新模型历史就是这些 turns，按原始顺序排列；不会把整段 source transcript、摘要或“忽略其他内容”的指令发给模型。
+只需沿用原始顺序时，选择 Q1、Q3–Q7、Q9 就能跳过 Q0、Q2、Q8。需要改变叙述顺序时，切换到“自由编排”，把最新决定移到开头，或从另一份会话补入相关讨论。
 
-**Selection controls inclusion, not ordering.**
+**勾选决定取舍，编排决定顺序。**
 
 ## Codex adapter 能力
 
@@ -89,7 +97,7 @@ Harness native event history + log-only HistoryStays lineage
 
 ## 当前不做
 
-没有会话图谱、摘要、token 优化、工具执行重放、跨会话 merge、数据库、Git/worktree 绑定、账号或云同步。可视化选择器嵌入 Harness，不单独部署 Web 应用。未来想法统一放在 [ROADMAP.md](ROADMAP.md)。
+当前不提供会话图谱、AI 摘要、token 优化、工具执行重放、Git/worktree 绑定、账号或云同步。可视化编排嵌入 Harness。未来方向见 [ROADMAP.md](ROADMAP.md)。
 
 ## Codex adapter requirements
 
@@ -244,4 +252,4 @@ Exclusion 使用每次随机生成的 `BANANA-<96-bit random>` canary，而非�
 
 ## Roadmap
 
-v0.0.1 验证 selective history，v0.0.2 增加 Context Lineage 及 metadata 恢复，v0.0.3 接入 DeepSeek Harness 原生命令，v0.0.4 增加原生可视化选择面板。所有后续能力见 [ROADMAP.md](ROADMAP.md)。本项目采用 [MIT License](LICENSE)。
+v0.0.1 验证 selective history，v0.0.2 增加 Context Lineage 和 metadata 恢复，v0.0.3 接入 DeepSeek Harness，v0.0.4 加入可视化选择面板，v0.0.5 支持跨会话编排和原文摘取。后续能力见 [ROADMAP.md](ROADMAP.md)。本项目采用 [MIT License](LICENSE)。

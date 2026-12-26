@@ -7,17 +7,18 @@
 - v0.0.2 hardening: consistent selection snapshots, state-aware duplicate checks, metadata-only `recover` command.
 - v0.0.3: DeepSeek Harness native command plugin, selective session seeds and multi-generation lineage.
 - v0.0.4: Harness 原生侧栏入口和可视化上下文选择面板；搜索会话、勾选问答、查看来源、预览已选内容并打开新会话。
+- v0.0.5 · Harness 自由编排。整段会话和问答可以作为积木，跨会话拼接、拖动重排、摘取原文、复制、拆分、撤销重做并保存本地引用方案。支持从原生会话菜单进入。
 
 ## Future — not implemented
 
 - 更多 Harness 版本与 provider 的兼容验证
 
 - Conversation DAG / Graph、fork visualization
-- Saved Context Sets、Pins、Tags、Notes、Bookmarks
+- 跨设备的可携带方案、Pins、Tags、Notes、Bookmarks
 - Semantic dependency detection、dependency warnings
 - AI noise detection、context recommendations
 - Token estimation / optimization、summarization、context diff
-- Cross-session merge
+- 将自由编排扩展到 Codex，评估不同宿主间的迁移与角色兼容性
 - Repository-state binding、Git commit/worktree integration
 - VS Code extension、独立 Web 应用
 - Multi-agent support
