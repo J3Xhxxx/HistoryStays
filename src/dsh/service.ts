@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Context } from '@deepseek-ai/cordis';
-import { SessionId, type SessionHeader, type SessionEvent } from '@deepseek-ai/dsh-session';
+import { buildSessionHeader, checkSessionLog, SessionId, type SessionHeader, type SessionEvent } from '@deepseek-ai/dsh-session';
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data';
 import '@deepseek-ai/dsh-session-query';
 import '@deepseek-ai/dsh-session-persistence';
 import { digest, selectBlocks } from '../core/contextBlock.js';
@@ -64,16 +65,21 @@ export class HistoryStaysDsh {
     const { seed, lineage } = compiled;
     const targetId = lineage.targetThreadId;
     // A selective copy is NOT a native prefix fork. Do not claim isSeeded/parentSession.
-    // prepare validates without entering or mutating the source or live registries.
-    const target = this.ctx.sessions.prepare(SessionId(targetId), { seed, meta: {
+    // Replay on detached data before acquiring a writer. The store supplies the
+    // end-of-seed marker and its registered message projections.
+    const id = SessionId(targetId);
+    const target = buildSessionHeader(id, {
       cwd: header.cwd || process.cwd(),
       ...(header.agentPreset ? { agentPreset: header.agentPreset } : {}),
-    } });
+    });
+    const data = new ArraySessionData(checkSessionLog(id, target, seed, undefined, 'snapshot'), this.ctx.sessionData);
+    this.ctx.sessions.prepare(data, { mode: 'create' });
+    const events = await data.readEvents();
     try {
-      const handle = await this.ctx.sessionPersistence.create(target.header);
+      const handle = await this.ctx.sessionPersistence.create(target);
       try {
-        await handle.append(target.snapshotEvents());
-        await handle.flush(); // In 0.2, append alone is NOT a durability guarantee.
+        await handle.append(events);
+        await handle.flush();
       } finally { await handle.close(); }
     } catch (cause) { throw new DshBranchWriteError(targetId, cause); }
     return { targetId, lineage };

@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Context } from '@deepseek-ai/cordis';
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol';
-import { Session, type SessionEvent, type SessionHeader, type SessionId } from '@deepseek-ai/dsh-session';
+import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session';
 import { HistoryStaysSelectorRpc, type SelectorRpcResult } from '../src/dsh/selectorRpc.js';
-import { dshFixture } from './dshFixture.js';
+import { dshFixture, fixtureData, fixtureStore } from './dshFixture.js';
 import { selectorApi, UiError } from '../src/client/api.js';
 
 const signal = () => new AbortController().signal;
@@ -20,8 +20,9 @@ async function fixture(failWrite = false) {
   ]);
   const counts = { lists: 0, reads: 0, writes: 0, closed: 0, titleReads: 0 };
   const ctx = new Context();
-  ctx.provide('connection', { operator: { id: 'test-operator' } });
-  ctx.provide('sessions', { prepare: (id: SessionId, options: { seed: SessionEvent[] }) => Session.create(id, options.seed) });
+  ctx.provide('connection', {});
+  ctx.provide('sessionData', fixtureData);
+  ctx.provide('sessions', fixtureStore);
   ctx.provide('sessionQuery', {
     listSessions: async () => { counts.lists++; return [...stored.values()].map(s => ({ header: s.session })); },
     readSession: async (id: string) => {

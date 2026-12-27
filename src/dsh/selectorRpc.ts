@@ -14,7 +14,7 @@ declare module '@deepseek-ai/cordis' {
 
 /** Native Remote endpoints use Harness authentication and its Web/Electron carrier. */
 export class HistoryStaysSelectorRpc extends TypertRemoteService {
-  static inject = ['sessions', 'sessionQuery', 'sessionPersistence', 'connection'];
+  static inject = ['sessions', 'sessionData', 'sessionQuery', 'sessionPersistence', 'connection'];
   private readonly selector: HistoryStaysSelector;
 
   constructor(ctx: Context) {
@@ -27,6 +27,13 @@ export class HistoryStaysSelectorRpc extends TypertRemoteService {
       },
     });
     ctx.effect(() => () => this.selector.dispose());
+  }
+
+  // DSH 0.4 supplies the caller on the invocation. In-process drivers have
+  // no peer and must not share their receipts with any remote client.
+  private owner() {
+    const peer = this.ctx.invocation?.peer;
+    return peer ? 'peer:' + peer.id : 'local';
   }
 
   // The official SRC-mode gateway reflects these exact parameter names. Keep
@@ -43,7 +50,7 @@ export class HistoryStaysSelectorRpc extends TypertRemoteService {
   async preview(request: unknown, signal: AbortSignal): Promise<SelectorRpcResult<SelectorPreview>> {
     return this.respond(signal, async () => {
       const input = this.request(request, ['sourceId']);
-      return this.selector.preview(this.ctx.connection.operator.id, input.sourceId);
+      return this.selector.preview(this.owner(), input.sourceId);
     });
   }
 
@@ -51,7 +58,7 @@ export class HistoryStaysSelectorRpc extends TypertRemoteService {
   async create(request: unknown, signal: AbortSignal): Promise<SelectorRpcResult<SelectorCreated>> {
     return this.respond(signal, async () => {
       this.request(request, ['previewId', 'selectedIds', 'requestId']);
-      return this.selector.create(this.ctx.connection.operator.id, request);
+      return this.selector.create(this.owner(), request);
     });
   }
 
@@ -59,7 +66,7 @@ export class HistoryStaysSelectorRpc extends TypertRemoteService {
   async compose(request: unknown, signal: AbortSignal): Promise<SelectorRpcResult<SelectorCreated>> {
     return this.respond(signal, async () => {
       this.request(request, ['requestId', 'workspacePreviewId', 'title', 'items']);
-      return this.selector.compose(this.ctx.connection.operator.id, request);
+      return this.selector.compose(this.owner(), request);
     });
   }
 
@@ -67,7 +74,7 @@ export class HistoryStaysSelectorRpc extends TypertRemoteService {
   async result(request: unknown, signal: AbortSignal): Promise<SelectorRpcResult<SelectorCreated>> {
     return this.respond(signal, async () => {
       this.request(request, ['previewId', 'requestId']);
-      return this.selector.result(this.ctx.connection.operator.id, request);
+      return this.selector.result(this.owner(), request);
     });
   }
 

@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Context } from '@deepseek-ai/cordis';
-import { Session, SessionId, type SessionHeader, type SessionEvent } from '@deepseek-ai/dsh-session';
+import type { Session, SessionHeader, SessionEvent } from '@deepseek-ai/dsh-session';
 import { selectorApi, UiError } from '../src/client/api.js';
 import { HistoryStaysSelectorRpc } from '../src/dsh/selectorRpc.js';
 import { HistoryStaysDsh } from '../src/dsh/service.js';
 import { HistoryStaysSelector, SelectorError } from '../src/dsh/selector.js';
 import { type ComposeInput, type SelectorPreview } from '../src/dsh/selectorTypes.js';
-import { dshFixture, appendDshTurn } from './dshFixture.js';
+import { dshFixture, appendDshTurn, fixtureData, fixtureStore, fixtureSession } from './dshFixture.js';
 import { digest } from '../src/core/contextBlock.js';
 import { reconstructDsh } from '../src/dsh/history.js';
 
@@ -19,9 +19,9 @@ async function fixture() {
   const records = new Map<string, Session>(sources.map(s => [s.id, s]));
   const calls = { reads: 0, writes: 0, closes: 0, fail: false, lose: false, endpoints: [] as string[] };
   const ctx = new Context();
-  ctx.provide('connection', { operator: { id: 'test-operator' } });
-  ctx.provide('sessions', { prepare: (id: SessionId, options: { seed: SessionEvent[]; meta: { cwd: string } }) =>
-    Session.create(id, options.seed, { ...sources[0].header, ...options.meta, id }) });
+  ctx.provide('connection', {});
+  ctx.provide('sessionData', fixtureData);
+  ctx.provide('sessions', fixtureStore);
   ctx.provide('sessionQuery', {
     readSession: async (id: string) => {
       calls.reads++;
@@ -33,7 +33,7 @@ async function fixture() {
   ctx.provide('sessionPersistence', {
     create: async (header: SessionHeader) => {
       calls.writes++;
-      return { append: async (events: SessionEvent[]) => { records.set(header.id, Session.create(header.id, events, header)); },
+      return { append: async (events: SessionEvent[]) => { records.set(header.id, fixtureSession(header.id, events, header)); },
         flush: async () => { if (calls.fail) throw new Error('Private storage trace'); }, close: async () => { calls.closes++; } };
     },
   });

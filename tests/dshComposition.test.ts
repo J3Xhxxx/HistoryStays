@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Session, SessionId } from '@deepseek-ai/dsh-session';
+import { type Session, SessionId } from '@deepseek-ai/dsh-session';
 import { foldSessionTitle } from '@deepseek-ai/dsh-session-title';
 import { digest, selectBlocks } from '../src/core/contextBlock.js';
 import { extractMessages, fullRanges } from '../src/core/excerpts.js';
 import { compileComposition, compileDsh } from '../src/dsh/compiler.js';
 import { parseDshLineage, type CompositionRecord } from '../src/dsh/composition.js';
-import { reconstructDsh, type DshMessage } from '../src/dsh/history.js';
-import { dshFixture, appendDshTurn } from './dshFixture.js';
+import { LINEAGE_EVENT, reconstructDsh, type DshMessage } from '../src/dsh/history.js';
+import { dshFixture, appendDshTurn, fixtureSession } from './dshFixture.js';
 
 const snapshot = (session: Session) => ({ session: session.header, events: session.snapshotEvents() });
 const read = (session: Session) => reconstructDsh(snapshot(session));
@@ -26,7 +26,7 @@ test('ordered compiler preserves mixed-source order, role boundaries, workspace 
   const before = [digest(snapshot(a)), digest(snapshot(b))];
   const aa = read(a); const bb = read(b);
   const { seed, lineage } = compileComposition([aa[2], bb[0], aa[0]].map(block => ({ block })), 'hsd_c', 'b', '设计 · 抽取');
-  const c = Session.create(SessionId('hsd_c'), seed);
+  const c = fixtureSession(SessionId('hsd_c'), seed);
   assert.deepEqual(text(c), ['A2', 'Noted.', 'B0', 'Noted.', 'A0', 'Noted.'].map(line));
   assert.equal(foldSessionTitle(c.snapshotEvents())?.title, '设计 · 抽取');
   assert.equal(lineage.workspaceSourceId, 'b');
@@ -41,16 +41,16 @@ test('ordered compiler preserves mixed-source order, role boundaries, workspace 
 test('repeated turns have unique occurrence IDs and can be selected independently across generations', () => {
   const [block] = read(dshFixture('a', ['kept 🎧 原文 end']));
   const a = compileComposition([{ block }, { block, ranges: [range(0, 5, 10), range(1, 0, 5)] }, { block }], 'hsd_b', 'a');
-  const b = Session.create(SessionId('hsd_b'), a.seed);
+  const b = fixtureSession(SessionId('hsd_b'), a.seed);
   appendDshTurn(b, 'new native', 4);
   const blocks = read(b);
   assert.deepEqual(blocks.map(b => b.userText), ['kept 🎧 原文 end', '🎧 原文', 'kept 🎧 原文 end', 'new native']);
   assert.equal(new Set(blocks.map(b => b.id)).size, 4);
   assert.deepEqual(blocks.slice(0, 3).map(b => b.originTurnId), Array(3).fill(block.originTurnId));
   const classic = compileDsh(selectBlocks(blocks, [blocks[3].id, blocks[2].id, blocks[0].id]), 'hsd_classic');
-  assert.deepEqual(user(Session.create(SessionId('hsd_classic'), classic.seed)), ['kept 🎧 原文 end', 'kept 🎧 原文 end', 'new native'].map(line));
+  assert.deepEqual(user(fixtureSession(SessionId('hsd_classic'), classic.seed)), ['kept 🎧 原文 end', 'kept 🎧 原文 end', 'new native'].map(line));
   const c = compileComposition([{ block: blocks[3] }, { block: blocks[1], ranges: [range(0, 3, 5), range(1, 0, 4)] }], 'hsd_c', 'hsd_b');
-  const inherited = read(Session.create(SessionId('hsd_c'), c.seed));
+  const inherited = read(fixtureSession(SessionId('hsd_c'), c.seed));
   assert.deepEqual(inherited.map(b => b.userText), ['new native', '原文']);
   assert.equal(inherited[1].originThreadId, 'a');
   assert.equal(inherited[1].assistantText, 'Note');
@@ -65,7 +65,7 @@ test('extracting visible fragments keeps the route and discards unselected messa
   block.messages.push({ ...original, text: '前文 演示回答 ✨ 其余' } as DshMessage);
   const ranges = [range(0, 2, 6), range(2, 3, 9)];
   const output = compileComposition([{ block, ranges }], 'hsd_b', 'a');
-  const b = Session.create(SessionId('hsd_b'), output.seed);
+  const b = fixtureSession(SessionId('hsd_b'), output.seed);
   assert.deepEqual(text(b), ['用户原文', '演示回答 ✨'].map(line));
   assert(!/不要复制|其余|Noted\./.test(JSON.stringify(output)));
   assert.equal(read(b)[0].originRanges?.[1].messageIndex, 2);
@@ -106,6 +106,6 @@ test('mixed-source lineage refuses damaged ordering, ranges, mappings and unknow
   assert.throws(() => parseDshLineage({ ...lineage, schemaVersion: 3 }, 'hsd_b'), /version/);
   const tampered = structuredClone(lineage);
   tampered.selectedBlocks[0].originRanges[0].end = tampered.selectedBlocks[0].originRanges[0].originalLength = 1;
-  if (seed[0].type === 'historystays/lineage') seed[0].data = reseal(tampered);
-  assert.throws(() => read(Session.create(SessionId('hsd_b'), seed)), /mismatch/);
+  if (seed[0].type === LINEAGE_EVENT) seed[0].data = reseal(tampered);
+  assert.throws(() => read(fixtureSession(SessionId('hsd_b'), seed)), /mismatch/);
 });

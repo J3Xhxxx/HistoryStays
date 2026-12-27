@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Context } from '@deepseek-ai/cordis';
-import { Session, SessionId } from '@deepseek-ai/dsh-session';
-import { dshFixture, appendDshTurn } from './dshFixture.js';
+import { dshFixture, appendDshTurn, fixtureData, fixtureStore } from './dshFixture.js';
 import { HistoryStaysDsh } from '../src/dsh/service.js';
 import { HistoryStaysSelector, SelectorError } from '../src/dsh/selector.js';
 import type { SelectorErrorCode } from '../src/dsh/selectorTypes.js';
@@ -19,7 +18,7 @@ function fixture() {
       listSessions: async () => [{ header: session.header, live: false, persisted: true }],
       readSession: async () => ({ session: session.header, events: session.snapshotEvents(), inheritedEventCount: 0 }),
     },
-    sessions: { prepare: (id: string, opts: { seed: never }) => Session.create(SessionId(id), opts.seed) },
+    sessions: fixtureStore, sessionData: fixtureData,
     sessionPersistence: { create: async () => {
       writes++;
       await barrier;

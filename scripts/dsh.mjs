@@ -6,7 +6,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const { version: projectVersion } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+const { version: projectVersion, peerDependencies } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+const required = peerDependencies['@deepseek-ai/dsh-session'];
 const mode = process.argv[2] ?? 'web';
 if (!['web', 'demo', 'integration', 'acceptance'].includes(mode)) throw new Error('Use web, demo, integration, or acceptance');
 const interactive = mode === 'web' || mode === 'demo';
@@ -33,7 +34,10 @@ async function executable() {
 }
 const entry = await executable();
 const versionResult = spawnSync(entry.command, [...entry.prefix, '--version'], { env: entry.env, encoding: 'utf8', windowsHide: true });
-if (versionResult.status !== 0 || !/\b0\.2\.0-rc\.2\b/.test(versionResult.stdout)) throw new Error(`HistoryStays requires DSH 0.2.0-rc.2. Selected runtime reports: ${versionResult.stdout.trim() || versionResult.error?.message || 'unavailable'}. Set DSH_BIN or HISTORYSTAYS_DSH_DESKTOP_EXE to the matching runtime.`);
+if (versionResult.status !== 0 || versionResult.stdout?.trim() !== required) {
+  console.error(`HistoryStays requires DSH ${required}. Selected runtime reports: ${versionResult.stdout?.trim() || versionResult.error?.message || 'unavailable'}. Set DSH_BIN or HISTORYSTAYS_DSH_DESKTOP_EXE to the matching runtime.`);
+  process.exit(1);
+}
 const folder = join(root, 'artifacts', `dsh-${mode}-${randomUUID()}`);
 await mkdir(folder, { recursive: true });
 const isolated = mode === 'demo' || mode === 'integration';
@@ -43,7 +47,7 @@ if (isolated) {
   entry.env = { ...(entry.env ?? process.env), DSH_HOME: dshHome };
 }
 const profile = isolated ? 'historystays-local' : process.env.HISTORYSTAYS_DSH_PROFILE || 'historystays-dev';
-if (profile === 'desktop') throw new Error('DSH 0.2 reserves desktop for Electron. Use historystays-dev/web for CLI tests; install the plugin into desktop for GUI use.');
+if (profile === 'desktop') throw new Error('DSH reserves desktop for Electron. Use historystays-dev/web for CLI tests; install the plugin into desktop for GUI use.');
 let installed = false;
 try { installed = JSON.parse(await readFile(join(dshHome, 'profiles', profile, 'package.json'), 'utf8')).dsh?.profile?.bundles?.includes('historystays') ?? false; }
 catch {}

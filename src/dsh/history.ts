@@ -4,14 +4,16 @@ import { digest, nativeBlock } from '../core/contextBlock.js';
 import type { ContextMessage, ContextTurn } from '../core/types.js';
 import { parseDshLineage, type DshBlock, type DshLineage } from './composition.js';
 
-export const LINEAGE_EVENT = 'historystays/lineage';
+// DSH's v3 → v4 conversion prefixes previously unknown ignorable events with
+// "plugin:". The same identity covers newly written and migrated records.
+export const LINEAGE_EVENT = 'plugin:historystays/lineage';
 export interface DshMessage extends ContextMessage {
   /** Only the original route, never provider-private replay state or reasoning. */
   assistantSource?: Pick<AssistantProviderMetadata, 'provider' | 'model'>;
 }
 export interface DshSnapshot { session: SessionHeader; events: readonly SessionEvent[] }
 declare module '@deepseek-ai/dsh-session/types' {
-  interface SessionEventMap { 'historystays/lineage': DshLineage }
+  interface SessionEventMap { 'plugin:historystays/lineage': DshLineage }
 }
 export interface DshTurn extends ContextTurn { messageIds: string[]; messages: DshMessage[] }
 
@@ -61,6 +63,7 @@ export function normalizeDsh(snapshot: DshSnapshot): DshTurn[] {
 /** Seeds are visible in Harness history. Match exact message IDs, never text alone. */
 export function reconstructDsh(snapshot: DshSnapshot): DshBlock[] {
   const markers = snapshot.events.filter(e => e.type === LINEAGE_EVENT);
+  if (markers.some(m => m.ignorable !== true)) throw new Error('Invalid HistoryStays record envelope');
   if (markers.length > 1) throw new Error('Multiple HistoryStays lineage records; refusing ambiguous history');
   if (!markers.length && snapshot.session.id.startsWith('hsd_')) throw new Error('Missing HistoryStays lineage record');
   const record = markers.length ? parseDshLineage(markers[0].data, snapshot.session.id) : null;

@@ -80,7 +80,7 @@ function seedEvents(lineage: DshLineage, messages: DshMessage[][]): SessionEvent
     const turn = index + 1;
     add({ type: 'turn/start', data: { turn } });
     add({ type: 'step/start', data: { turn, step: 1 } });
-    // 0.2 reserves surface node zero for the current system prompt. An empty
+    // Harness reserves surface node zero for the current system prompt. An empty
     // head projects no message and lets resume render its own prompt safely.
     if (index === 0) seed.push({ type: 'system/message', seq: SessionSeq(seed.length), time,
       surfaceOp: 'append', data: { turn, step: 1, message: createSystemMessage('') } });

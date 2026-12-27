@@ -1,9 +1,20 @@
-import { Session, SessionId, SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session';
+import { Context } from '@deepseek-ai/cordis';
+import { checkSessionLog, SessionId, SESSION_FORMAT_VERSION, type SessionHeader, type SessionEvent } from '@deepseek-ai/dsh-session';
+import { ArraySessionData, type SessionData } from '@deepseek-ai/dsh-session-data';
+import { PersistedSessionDataService } from '@deepseek-ai/dsh-session-data-persisted';
+import { Session } from '@deepseek-ai/dsh-session-store';
 import { createAssistantMessage, createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm';
+
+// The official service falls back to in-memory data in this detached Context.
+export const fixtureData = new PersistedSessionDataService(new Context());
+export const fixtureStore = { prepare: (data: SessionData) => Session.fromData(data, { mode: 'create' }) };
+export function fixtureSession(id: SessionId, seed?: readonly SessionEvent[], header?: SessionHeader) {
+  return fixtureStore.prepare(new ArraySessionData(checkSessionLog(id, header, seed, undefined, 'snapshot'), fixtureData));
+}
 
 /** Synthetic visible history, accepted by the real Harness validator; zero model calls. */
 export function dshFixture(id: string, facts = ['Intro', 'Parser is recursive descent', 'Discarded secret', 'Next milestone is source locations'], cwd?: string) {
-  const session = Session.create(SessionId(id), undefined, { version: SESSION_FORMAT_VERSION, id: SessionId(id),
+  const session = fixtureSession(SessionId(id), undefined, { version: SESSION_FORMAT_VERSION, id: SessionId(id),
     createdAt: Date.now(), isSeeded: false, ...(cwd ? { cwd } : {}) });
   facts.forEach((text, index) => appendDshTurn(session, text, index + 1));
   return session;

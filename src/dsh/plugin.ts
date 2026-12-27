@@ -5,7 +5,7 @@ import { safeText } from '../prompts.js';
 import { HistoryStaysSelectorRpc } from './selectorRpc.js';
 
 export const name = 'historystays';
-export const inject = ['sessions', 'sessionQuery', 'sessionPersistence', 'commands'];
+export const inject = ['sessions', 'sessionData', 'sessionQuery', 'sessionPersistence', 'commands'];
 
 export function apply(ctx: Context) {
   ctx.plugin(HistoryStaysSelectorRpc);
