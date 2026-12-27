@@ -89,7 +89,8 @@ test('browser validates timeline relationships and fork receipts before allowing
   const api = selectorApi(async () => ({ ok: true, value: { ok: true, value: reply } }), async () => {});
   assert.equal((await api.timeline()).length, fixture.length);
   const protocol = (e: unknown) => e instanceof UiError && e.code === 'protocol';
-  for (const invalid of [[row('a', 0, fork('a'))], [row('a', 1, fork('b', -1))], [row('a', 0), row('a', 1)], [null], {}]) {
+  for (const invalid of [[row('a', 0, fork('a'))], [row('a', 1, fork('b', -1))], [row('a', 0), row('a', 1)],
+    [row('a', Number.MAX_SAFE_INTEGER)], [row('a', 0, fork('b'), fork('b'))], [null], {}]) {
     reply = invalid; await assert.rejects(api.timeline(), protocol);
   }
   const receipt = { targetId: 'hsf_branch', sourceId: 'A', selectedChronology: [0, 1] };

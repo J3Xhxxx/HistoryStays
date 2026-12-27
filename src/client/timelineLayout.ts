@@ -90,25 +90,21 @@ export function layout(entries: readonly TimelineEntry[]): RailMap {
       incoming.get(to)!.push(edge);
     }
   });
-  const used = new Set<number>();
-  let lanes = 1;
+  const free: number[] = [];
+  let lanes = 0;
   const reserve = () => {
-    let n = 0;
-    while (used.has(n)) n++;
-    used.add(n);
-    lanes = Math.max(lanes, n + 1);
-    return n;
+    return free.pop() ?? lanes++;
   };
   const rows = entries.map((entry, i) => {
     const heads = incoming.get(i) ?? [];
     const lane = heads.length ? Math.min(...heads.map(h => h.lane)) : reserve();
-    for (const head of heads) if (head.lane !== lane) used.delete(head.lane);
+    for (const head of heads) if (head.lane !== lane) free.push(head.lane);
     const tails = outgoing.get(i) ?? [];
-    if (!tails.length) used.delete(lane);
+    if (!tails.length) free.push(lane);
     for (const [j, tail] of tails.entries()) tail.lane = j === tails.length - 1 ? lane : reserve();
     return { entry, lane };
   });
-  return { rows, edges, lanes };
+  return { rows, edges, lanes: Math.max(1, lanes) };
 }
 
 export const rowHeight = 80;

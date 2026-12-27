@@ -83,7 +83,7 @@ export function graphTitle(row: TimelineEntry) {
   if (row.title === 'Session ' + row.id.slice(0, 16)) return '未命名会话';
   let size = 0, title = '';
   for (const ch of row.title.replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g, ' ')) {
-    size += /[\x20-\x7e]/.test(ch) ? .56 : 1;
+    size += /[MW@%#]/.test(ch) ? 1.1 : /[\x20-\x7e]/.test(ch) ? .63 : 1;
     if (size > 11.5) return title + '…';
     title += ch;
   }

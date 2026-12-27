@@ -16,6 +16,7 @@ export interface SelectorApi {
 type Call = (channel: string, endpoint: string, payload: unknown, signal?: AbortSignal) => Promise<unknown>;
 const nonempty = (s: unknown): s is string => typeof s === 'string' && !!s.trim();
 const hash = (s: unknown) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
+const timestamp = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= 8_640_000_000_000_000;
 function check(condition: unknown): asserts condition {
   if (!condition) throw new UiError('HistoryStays 响应不完整。请确认客户端和插件版本一致，再刷新 DSH。', 'protocol');
 }
@@ -25,6 +26,8 @@ function validatedPreview(view: SelectorPreview, sourceId: string) {
   const ids = new Set<string>();
   view.blocks.forEach((block, i) => {
     check(block?.chronology === i && hash(block.id) && !ids.has(block.id) && hash(block.fingerprint)
+      && (block.time === undefined || timestamp(block.time))
+      && (!block.via || (nonempty(block.via.sourceId) && Number.isSafeInteger(block.via.chronology) && block.via.chronology >= 0))
       && nonempty(block.originThreadId) && nonempty(block.originTurnId) && Number.isSafeInteger(block.originIndex)
       && block.originIndex >= 0 && (block.provenance === 'native' || block.provenance === 'inherited')
       && Array.isArray(block.issues) && block.issues.every(nonempty) && Array.isArray(block.messages)
@@ -68,11 +71,13 @@ export function selectorApi(call: Call, openSession: (id: string) => Promise<voi
       const ids = new Set<string>();
       check(Array.isArray(rows));
       for (const row of rows) {
-        check(nonempty(row?.id) && !ids.has(row.id) && nonempty(row.title) && Number.isSafeInteger(row.createdAt)
+        check(nonempty(row?.id) && !ids.has(row.id) && nonempty(row.title) && timestamp(row.createdAt)
           && (row.status === undefined || row.status === 'unknown-parent' || row.status === 'unavailable')
           && Array.isArray(row.links) && row.links.every(link => nonempty(link?.sourceId) && link.sourceId !== row.id
             && ['fork', 'selection', 'composition', 'side', 'rewind', 'subagent'].includes(link.kind)
-            && Array.isArray(link.indices) && link.indices.every(i => Number.isSafeInteger(i) && i >= 0)));
+            && Array.isArray(link.indices) && link.indices.every(i => Number.isSafeInteger(i) && i >= 0)
+            && (link.kind !== 'fork' || link.indices.length <= 1))
+          && new Set(row.links.map(link => link.sourceId)).size === row.links.length);
         ids.add(row.id);
       }
       return rows;

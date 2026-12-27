@@ -36,7 +36,7 @@ export function Timeline({ api, active, navigation, request, onBusy }: TimelineP
   const [listing, setListing] = useState(false);
   const [readError, setReadError] = useState('');
   const [listError, setListError] = useState('');
-  const [message, setMessage] = useState('');
+  const [created, setCreated] = useState('');
   const [error, setError] = useState('');
   const [cut, setCut] = useState<SelectorBlock>();
   const [busy, setBusy] = useState(false);
@@ -80,7 +80,7 @@ export function Timeline({ api, active, navigation, request, onBusy }: TimelineP
       const rows = await api.timeline(ctrl.signal);
       if (ctrl.signal.aborted) return;
       setEntries(rows);
-      if (!preferred && before !== selected.current) return;
+      if (before !== selected.current) return;
       const regular = rows.filter(r => !r.testFixture);
       const family = families(regular)[0];
       // Start at a known fork in the most recent family, if there is one.
@@ -92,16 +92,16 @@ export function Timeline({ api, active, navigation, request, onBusy }: TimelineP
     } catch (e) { if (!ctrl.signal.aborted) setListError(describe(e)); }
     finally { if (!ctrl.signal.aborted) setListing(false); }
   }, [api, select]);
+  const wasActive = useRef(false);
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; listTask.current?.abort(); readTask.current?.abort(); };
+    return () => { mounted.current = false; wasActive.current = false; listTask.current?.abort(); readTask.current?.abort(); };
   }, []);
-  const wasActive = useRef(false);
   useEffect(() => {
     const becameActive = active && !wasActive.current;
     wasActive.current = active;
     if (!active || submitting.current) return;
-    if (request && navigation.consume(request)) { setMessage(''); setError(''); void refresh(request.id); }
+    if (request && navigation.consume(request)) { setCreated(''); setError(''); void refresh(request.id); }
     else if (becameActive) void refresh();
   }, [active, navigation, request, refresh]);
   useEffect(() => {
@@ -116,7 +116,7 @@ export function Timeline({ api, active, navigation, request, onBusy }: TimelineP
       else sessionStorage.removeItem(receiptKey);
     } catch { /* The current panel still retains the lookup key. */ }
   }
-  function choose(id: string, at?: number) { setMessage(''); setError(''); void select(id, at); }
+  function choose(id: string, at?: number) { setCreated(''); setError(''); void select(id, at); }
   async function open(id: string) {
     try { await api.openSession(id); } catch { setError('未能打开会话，请刷新列表后再试。'); }
   }
@@ -125,16 +125,20 @@ export function Timeline({ api, active, navigation, request, onBusy }: TimelineP
     const pending = name === undefined ? receipt : { previewId: view!.previewId, requestId: crypto.randomUUID() };
     if (!pending) return;
     submitting.current = true;
-    onBusy(true); setBusy(true); setError(''); setMessage('');
+    onBusy(true); setBusy(true); setError(''); setCreated('');
     if (name !== undefined) storePending(pending);
     try {
       const result = name === undefined
         ? await api.result({ previewId: pending.previewId, requestId: pending.requestId })
         : await api.fork({ previewId: pending.previewId, requestId: pending.requestId, title: name, blockId: cut!.id });
+      if (!result.targetId.startsWith('hsf_') || (name !== undefined &&
+        (result.sourceId !== current || result.selectedChronology.length !== cut!.chronology + 1))) {
+        throw new UiError('分支返回的来源或截点与请求不符，请核对会话列表。', 'protocol', result.targetId);
+      }
       storePending(undefined);
       if (!mounted.current) return;
       setCut(undefined);
-      setMessage('分支已创建，原会话保持不变。');
+      setCreated(result.targetId);
       await refresh(result.targetId);
     } catch (e) {
       if (!mounted.current) return;
@@ -154,13 +158,15 @@ export function Timeline({ api, active, navigation, request, onBusy }: TimelineP
   }
   const inheritedEnd = inherited - 1;
   return <div className="ht-timeline" data-pane={mobile}>
-    {(message || error || receipt) && !cut && <div className={'ht-banner' + (error || receipt ? ' ht-error' : '')} role={error ? 'alert' : 'status'}>
-      <span>{error || message || '上次分支操作尚未确认。'}</span>
+    {(created || error || receipt) && !cut && <div className={'ht-banner' + (error || receipt ? ' ht-error' : '')} role={error ? 'alert' : 'status'}>
+      <span>{error || (created ? '分支已创建，原会话保持不变。' : '上次分支操作尚未确认。')}</span>
+      {created && (current !== created || readError) && <button type="button" className="ht-link" title={created}
+        onClick={() => void open(created)}>打开分支 {shortId(created)}</button>}
       {receipt ? <>
         {receipt.targetId && <button className="ht-link" onClick={() => void open(receipt.targetId!)}>检查会话 {shortId(receipt.targetId)}</button>}
         <Button size="sm" disabled={busy} onClick={() => void runFork()}>查询回执</Button>
         <Button size="sm" disabled={busy} onClick={() => { storePending(); setError(''); void refresh(); }}>已核对，刷新列表</Button>
-      </> : <Tool name="close" label="关闭提示" onClick={() => { setError(''); setMessage(''); }} />}
+      </> : <Tool name="close" label="关闭提示" onClick={() => { setError(''); setCreated(''); }} />}
     </div>}
     <div className="ht-panes" ref={el => { if (el) el.inert = busy; }}>
       <SessionMap current={current} entries={entries} choose={id => choose(id)}
