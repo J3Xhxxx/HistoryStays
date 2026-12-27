@@ -2,7 +2,7 @@
 
 [返回项目首页](../README.md) · [Codex 验收记录](../VALIDATION.md)
 
-从一个已有的 Codex thread 选择任意已完成问答，按原时间顺序创建新 thread。源会话保持不变。想跨会话拖动、摘取部分原文，请使用 [DeepSeek Harness 编排器](https://github.com/J3Xhxxx/HistoryStays/tree/codex/context-composer)。
+从一个已有的 Codex thread 选择任意已完成问答，按原时间顺序创建新 thread。源会话保持不变。想跨会话拖动、摘取部分原文，请使用 [DeepSeek Harness 编排器](DEEPSEEK.md)。
 
 ## 运行
 
@@ -62,7 +62,7 @@ npm start
 
 如果 **注入已经成功，但来源快照保存失败**，请保留错误提示中的目标 ID 和恢复文件路径。修复目录权限或磁盘空间后，再导入可信快照。
 
-- 在 [可视化开发分支](https://github.com/J3Xhxxx/HistoryStays/tree/codex/context-composer) 提供的新版 CLI 中运行 `npm start -- recover "<recovery-file>"`。它只恢复元数据，不启动 Codex，不消耗模型配额。相同记录可重复导入，冲突或损坏的已有记录不会被覆盖。
+- 在本版 CLI 中运行 `npm start -- recover "<recovery-file>"`。它只恢复元数据，不启动 Codex，不消耗模型配额。相同记录可重复导入，冲突或损坏的已有记录不会被覆盖。
 - 默认分支 v0.0.2 尚无 `recover` 子命令。可在已构建的项目根目录执行下面的导入命令，替换末尾的占位路径。它同样只写入来源快照，已有文件时会停止。
 
 ```sh

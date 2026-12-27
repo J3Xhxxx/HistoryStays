@@ -8,12 +8,14 @@
 - v0.0.3: DeepSeek Harness native command plugin, selective session seeds and multi-generation lineage.
 - v0.0.4: Harness 原生侧栏入口和可视化上下文选择面板；搜索会话、勾选问答、查看来源、预览已选内容并打开新会话。
 - v0.0.5 · Harness 自由编排。整段会话和问答可以作为积木，跨会话拼接、拖动重排、摘取原文、复制、拆分、撤销重做并保存本地引用方案。支持从原生会话菜单进入。
+- v0.0.6 · 适配 DSH 0.4.0-rc.1。会话时间线呈现多代分叉、多源编排和具体分叉点，支持从某一轮创建原生分支、查看全景图和导出 SVG。
 
 ## Future — not implemented
 
 - 更多 Harness 版本与 provider 的兼容验证
 
-- Conversation DAG / Graph、fork visualization
+- 当宿主提供可靠的父 ID 时，补全由其他工具创建的匿名分支
+- 大规模图谱的增量加载与布局
 - 跨设备的可携带方案、Pins、Tags、Notes、Bookmarks
 - Semantic dependency detection、dependency warnings
 - AI noise detection、context recommendations

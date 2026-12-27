@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.0.5 — Unreleased
+## 0.0.6 — Unreleased
+
+- Target DeepSeek Harness 0.4.0-rc.1 and Cordis 4.3.0. Read both legacy and namespaced HistoryStays lineage records.
+- Inspect related sessions on a chronological timeline, navigate to an exact source turn, and see branch and composition links across generations.
+- Create native, named DSH forks at completed turns. Validate the source revision and keep a recoverable request receipt.
+- Explore a zoomable branch map and export a local SVG containing titles and relationships.
+- Refresh the composer and add light, dark and narrow-window layouts. Provide a project-local runtime installer and Windows launchers.
+- Exercise fresh-process forks and multi-source composition with an isolated six-call Flash acceptance run.
+
+## 0.0.5
 
 - Open a Harness session from its sidebar menu and arrange whole conversations, groups and individual Q/A turns in one editor.
 - Mix sources in explicit order, trim visible text, split or copy groups, drag to insert, use keyboard movement and undo or redo.

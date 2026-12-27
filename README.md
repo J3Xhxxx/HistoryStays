@@ -4,74 +4,83 @@
 
 > Your conversation is history. Your context is a view.
 
-把 DeepSeek Harness（DSH）里的问答当积木。从不同会话里挑几轮、摘一句，拖成你想要的顺序，就能在新会话里接着聊。**原会话保持不变，新会话逐条保留用户和助手的角色。**
+假设一场讨论进行到第三轮，你想试另一种实现，又不想放弃已经聊出来的方案。打开 **会话时间线**，在 Q2 下点 **从这里分支**，就能沿着同一个起点继续。原会话和新分支都留在 DeepSeek Harness（DSH）里。
 
-[快速试用](#快速试用) · [桌面安装](https://github.com/J3Xhxxx/HistoryStays/blob/codex/context-composer/docs/DEEPSEEK.md#启动与安装) · [Codex CLI](docs/CODEX.md) · [验收记录](https://github.com/J3Xhxxx/HistoryStays/blob/codex/context-composer/VALIDATION.md)
+[快速试用](#快速试用) · [桌面安装](docs/DEEPSEEK.md#启动与安装) · [操作手册](docs/DEEPSEEK.md) · [Codex CLI](docs/CODEX.md) · [验收记录](VALIDATION.md)
 
-![从产品决策中选两轮，其中一轮只摘取一句，再加入三轮同步接口讨论和一轮发布验收。三个来源合成六轮新会话。](docs/images/context-flow.svg)
+![分支全景图。产品决策从 Q1 和 Q2 分出批注与笔记、离线存储两条路线。离线存储再与同步接口、发布清单一起编排成交付计划。](docs/images/branches.png)
 
-三个来源，四块积木，六轮问答。**A0 → A2（摘取一句）→ B0、B1、B2 → C3**
+在 **分支全景图** 中，实线连接继承历史的分支，虚线标出选段或编排的来源。选中一个节点看它从哪里来、往哪里去。双击可查看问答。[查看导出的 SVG](docs/images/branch-export.svg) · [查看深色界面](docs/images/branches-dark.png)
 
 ## 快速试用
 
-可视化插件 **v0.0.5** 在 [`codex/context-composer` 分支](https://github.com/J3Xhxxx/HistoryStays/tree/codex/context-composer)。默认分支 [`main`](https://github.com/J3Xhxxx/HistoryStays/tree/main) 保留 v0.0.2 的 Codex CLI。下面的命令会直接下载带界面的版本。
-
-需要 Git、Node.js 22.13+、npm，以及已安装的 **DeepSeek Harness 0.2.0-rc.2**。插件依赖与此版本匹配。
+**v0.0.6** 配套 [DSH 0.4.0-rc.1](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.0-rc.1)。从这份源码的根目录运行，需 Node.js 22.13+ 和 npm。
 
 ```sh
-git clone --branch codex/context-composer https://github.com/J3Xhxxx/HistoryStays.git
-cd HistoryStays
 npm ci
-npm run dsh:demo
+npm run dsh:setup
+npm run dsh:demo -- --open
 ```
 
-打开终端打印的本机地址。若提示输入 API Key，点 **稍后配置**，然后在左侧栏打开 **HistoryStays → 自由编排**。演示使用独立目录和五份中文示例，可以创建并查看新会话，不调用模型。
+第二条命令将匹配的 Harness 安装在项目目录。若已有同版 DSH，可跳过它。演示会自动打开浏览器，使用独立目录生成 9 个示例会话，禁用模型调用。首次启动时点 **继续**，再关闭“开始使用”对话框。在左侧栏选择 **HistoryStays**。
 
-要使用自己的历史并继续聊天，在同一目录运行 `npm run dsh:web`，或按[桌面版安装指南](https://github.com/J3Xhxxx/HistoryStays/blob/codex/context-composer/docs/DEEPSEEK.md#启动与安装)加载本地插件。已安装后，也能从会话的 **… → 用 HistoryStays 编排** 直接进入。
+Windows 完成上述安装后也可以双击 **HistoryStays Demo.cmd**。日常使用时，双击 **HistoryStays.cmd** 或运行 `npm run dsh:web -- --open`。日常入口会连接本机 DSH 数据目录。若你在用老版 DSH，请先阅读[版本与安装说明](docs/DEEPSEEK.md#启动与安装)。
+
+## 从哪一轮开始改变方向
+
+| 想做什么 | 使用入口 | 新会话继承什么 |
+| --- | --- | --- |
+| 从某次回答接着试另一个方案 | 会话时间线 → 从这里分支 | DSH 原生历史，截止所选轮次，含该轮。可能包含工具记录和附件引用 |
+| 从几场讨论拼出一份交接上下文 | 自由编排 | 按画布顺序展开的可见问答原文，可摘取、交错或重复 |
+| 跳过几轮无关讨论 | 按原顺序 | 单个会话中选中的完整问答，保留原始先后顺序 |
+
+三种操作都创建新会话。分支不会复制或还原工作区文件。**只希望传入指定几句话时，请使用自由编排。**
+
+![左侧按创建时间列出关联会话，右侧在 Q1 和 Q2 下显示两个不同分支，每轮都有独立的分支按钮。](docs/images/timeline.png)
+
+打开 **离线阅读器 · 产品决策**，在 Q2 点 **从这里分支**。输入名称，核对范围为 Q0 至 Q2，确认后就能看到新节点。点 **继续对话** 打开 DSH 原生会话。演示模式可以检查结果，真实对话需使用日常入口。
+
+![从 Q2 分支的确认窗口，显示分支名称、分叉问题和继承范围。](docs/images/fork.png)
 
 ## 把三场讨论接成一场
 
-假设你要接手一个离线阅读器。产品决策、同步接口和发布标准各在一个会话里。你想带上已经定下来的内容，跳过讨论过程。
+在 **自由编排** 里，从产品决策中保留两轮，其中一轮只摘一句。加入同步接口的三轮问答，最后补上验收清单的一轮。
+
+![三个来源合成四块积木。新会话依次接收 A0、A2 的摘录、B0 到 B2 和 C3。](docs/images/context-flow.svg)
 
 1. 打开 **离线阅读器 · 产品决策**，加入 Q0。对 Q2 使用 **摘取**，只保留回答中的“使用本地 IndexedDB。”，再点 **加入编排**。
-2. 点击 **切换会话**，把 **多端同步 · 接口约定** 整段拖到编排区。三轮问答会组成一块，需要逐轮调整时点 **拆分**。
-3. 从 **发布前的验收清单** 加入 Q3。拖动六点手柄调整位置，再点 **预览并创建**。
+2. 点击 **切换会话**，将 **多端同步 · 接口约定** 整段拖到右侧，或打开后点 **整段加入**。三轮问答会组成一块。
+3. 从 **发布前的验收清单** 加入 Q3。拖动手柄或使用上移、下移调整顺序，再点 **预览并创建**。
 
-![左侧素材区中 Q0 和 Q2 已加入。右侧依次排列两轮产品决策、一组同步接口和一轮验收条件，共四块、六轮。](docs/images/composer.png)
+![左右双栏的编排器。右侧有 4 块积木、6 轮问答，分别来自产品、同步和验收三场讨论。](docs/images/composer.png)
 
-左侧勾选的问答需要点 **逐轮加入** 或 **合为一组**。只有右侧编排区里的内容会进入新会话。想直接沿用单个会话的时间顺序，可以切换到 **按原顺序**。
+勾选多轮后，点 **逐轮加入** 或 **合为一组**。预览会将右侧积木展开成 **6 轮、12 条消息**。确认工作区、角色和正文后，输入“离线阅读器 · 开发交接”，点 **创建并打开新会话**。
 
-### 一条长回答，只取有用的一句
+<details>
+<summary>查看摘取窗口与新会话的实际效果</summary>
 
-在提问或回答里选中文字，点 **只保留选中部分**，核对下方的“已保留”再加入。每轮至少保留一条提问和一条回答，每条消息可摘取一段连续原文。要保留两处内容，可以复制积木，再分别选取。
+每条消息在单块内可保留一段连续原文。一轮问答至少保留一条提问和一条回答。要保留同条消息中的两处文字，可以复制积木后分别选取。
 
-![摘取窗口在原回答中选中“使用本地 IndexedDB。”，只保留这一句，省去后续同步细节。](docs/images/excerpt.png)
+![在原回答中选中文字后点击只保留选中部分，下方显示保留的一句。](docs/images/excerpt.png)
 
-### 创建后，直接接着聊
+新会话的第二条回答只剩选中的一句，下一轮接着讨论同步接口。
 
-预览会将四块展开成 **6 轮、12 条消息**。确认顺序、标题和工作区后，点 **创建并打开新会话**。下图是新会话的前三轮，第二条回答只剩选中的一句，下一轮接着讨论同步接口。
+![DSH 原生会话展示交接后的前三轮问答和输入框。](docs/images/conversation.png)
 
-![DSH 原生会话“离线阅读器 · 开发交接”展示前三轮问答和下方输入框。](docs/images/conversation.png)
+</details>
 
-在新会话里聊几轮，再打开 HistoryStays。你可以把继承的问答和刚聊的内容一起编排，点击来源标签回看原文。想用同一组决定分别讨论实现和测试，可以先把编排存入 **我的方案**，下次载入后再添加素材。
+### 交接后继续分支
 
-## 哪些内容会进入上下文
+在 DSH 侧栏的会话菜单选 **查看时间线与分支**，可以回到刚创建的会话。右侧的来源标签能定位到上一代的具体问答。继续聊几轮后，还可以混用继承内容和新问答，再次分支或编排。
 
-| 内容 | 处理方式 |
-| --- | --- |
-| 已完成问答里的用户文本、助手可见回答 | 按编排顺序写入新会话，保留角色和选中的原文 |
-| 未选轮次、截掉的文字、推理过程、工具调用与输出、附件 | 不复制到新会话的对话历史 |
-| 来源、位置、摘取范围和标题 | 用于追溯和显示，不作为聊天消息发送 |
-| 原会话、已创建的新会话 | 各自独立。后续修改编排不会改写已有会话 |
-| 保存的方案 | 仅在当前客户端保存名称与引用等信息，载入时重新核对来源 |
+![交接会话的三个来源分别贡献 2 轮、3 轮和 1 轮。Q1 保留来自原始 Q2 的摘录。](docs/images/handoff.png)
 
-选择范围只控制复制的历史。若保留的回答里提到被排除的事实，那句话仍会保留。当前系统指令、工具权限、工作区文件和模型窗口由宿主管理。
+## 数据与验证
 
-## 如何验证
-
-[v0.0.5 真实模型验收](https://github.com/J3Xhxxx/HistoryStays/blob/codex/context-composer/VALIDATION.md)在发送前逐条比对了角色、正文和顺序。DeepSeek Flash 按编排顺序复述了五项决定，也识别出只在助手回答中出现的标签。对未选的代号和被截掉的随机值，它都回答了 `UNKNOWN`。测试还核对了来源会话未改变，并在进程重启后再次分支。
-
-在可视化分支上运行以下检查，不使用模型配额。
+- 通过 DSH 官方接口读取和创建会话。插件不编辑、归档或删除来源，不直接读写会话文件。
+- 自由编排与按原顺序模式保留用户和助手角色，忽略历史推理、工具记录、附件及未选原文。选中回答里已提及的事实也会保留。
+- 标题与来源作为元数据保存。全景图导出包含会话标题、时间和连接关系，分享前请检查标题。当前模型、系统指令、工具权限和上下文窗口仍由宿主管理。
+- [本地验证记录](VALIDATION.md)包含真实 DSH 进程重启和 DeepSeek Flash 验收。测试逐条核对了发送的角色与正文。新分支记住了分叉前的构建渠道和产物标签，对后来才出现的里程碑回答了 `UNKNOWN`。
 
 ```sh
 npm run build
@@ -79,8 +88,10 @@ npm test
 npm run test:dsh:integration
 ```
 
-Codex CLI 支持在单个 thread 内按原顺序选择和多代分支。跨会话自由编排目前只在 DSH 提供，两种宿主之间不能互相迁移历史。详见 [Codex 使用与恢复](docs/CODEX.md) 和 [DSH 操作手册](https://github.com/J3Xhxxx/HistoryStays/blob/codex/context-composer/docs/DEEPSEEK.md)。
+这些检查不消耗模型配额。真实模型验收需另行运行，详见[测试说明](docs/DEEPSEEK.md#验证)。
 
-[路线图](https://github.com/J3Xhxxx/HistoryStays/blob/codex/context-composer/ROADMAP.md) · [参与贡献](https://github.com/J3Xhxxx/HistoryStays/blob/codex/context-composer/CONTRIBUTING.md) · [MIT License](LICENSE)
+[Codex CLI](docs/CODEX.md) 支持单会话按原时间顺序选择与多代分支。时间线和跨会话自由编排目前面向 DSH。两个宿主之间不搬运历史。
+
+[版本记录](CHANGELOG.md) · [路线图](ROADMAP.md) · [参与贡献](CONTRIBUTING.md) · [MIT License](LICENSE)
 
 *History stays. Context changes.*
