@@ -165,7 +165,7 @@ export function apply(ctx: Context, config: Config) {
         await restored.dispose();
         if (config.acceptance) {
           const providers = ctx.llm.listProviders().map(p => p.id);
-          assert(providers.includes(provider), `Test provider ${provider} is unavailable in this profile. Available: ${providers.join(', ')}. Set HISTORYSTAYS_DSH_PROFILE / HISTORYSTAYS_DSH_TEST_PROVIDER.`);
+          assert(providers.includes(provider), `Test provider ${provider} is unavailable in this isolated profile. Available: ${providers.join(', ')}. Set HISTORYSTAYS_DSH_TEST_PROVIDER.`);
           const models = (await ctx.llm.listModels(provider)).map(m => m.id);
           assert(models.includes(model), `Requested test model ${model} is not in the configured provider catalog: ${models.join(', ')}`);
           await ask(state.b, 'Only acknowledge with "Noted." The AST root type is ProgramNode.');

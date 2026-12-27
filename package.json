@@ -17,6 +17,7 @@
     "test:acceptance:lineage": "tsx tests/lineageAcceptance.ts",
     "dsh:web": "npm run build && node scripts/dsh.mjs web",
     "dsh:demo": "npm run build && node scripts/dsh.mjs demo",
+    "dsh:setup": "node scripts/setup-dsh.mjs",
     "test:dsh:integration": "npm run build && node scripts/dsh.mjs integration",
     "test:dsh:acceptance": "npm run build && node scripts/dsh.mjs acceptance"
   },
