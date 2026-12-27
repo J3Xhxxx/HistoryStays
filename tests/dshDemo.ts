@@ -7,9 +7,12 @@ import '@deepseek-ai/dsh-llm';
 import '@deepseek-ai/dsh-session-title';
 import '@deepseek-ai/dsh-session-persistence';
 import { appendDshTurn, dshFixture } from './dshFixture.js';
+import { HistoryStaysDsh } from '../src/dsh/service.js';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import { Session } from '@deepseek-ai/dsh-session-store';
 
 export const name = 'historystays-demo';
-export const inject = ['sessionPersistence', 'llm'];
+export const inject = ['sessions', 'sessionData', 'sessionQuery', 'sessionPersistence', 'llm'];
 type Pair = [string, string];
 const design: Pair[] = [
   ['先确定阅读器的核心使用场景。', '用户在通勤途中离线阅读，回到电脑后从上次停下的段落继续。'],
@@ -47,6 +50,7 @@ export async function apply(ctx: Context, config: { statePath: string }) {
     const handle = await ctx.sessionPersistence.create(session.header);
     try { await handle.append(session.snapshotEvents()); await handle.flush(); }
     finally { await handle.close(); }
+    return session.id;
   }
   const long: Pair[] = Array.from({ length: 84 }, (_, i) =>
     ['回归记录 ' + (i + 1) + ' · 设备 ' + (i % 4 + 1), '重连检查通过，已确认本地修改仍可读取。']);
@@ -57,8 +61,39 @@ export async function apply(ctx: Context, config: { statePath: string }) {
   ].join('\r\n')];
   await save('长对话 · 设备回归记录', long, 'reader-checks', true);
   await save('界面草稿 · 空白会话', [], 'reader');
-  await save('发布前的验收清单', tests, 'reader-checks');
-  await save('多端同步 · 接口约定', protocol, 'reader-sync');
-  await save('离线阅读器 · 产品决策', design, 'reader');
+  const release = await save('发布前的验收清单', tests, 'reader-checks');
+  const root = await save('离线阅读器 · 产品决策', design, 'reader');
+  const service = new HistoryStaysDsh(ctx);
+  // Use the production fork path, then append fixture answers to the new
+  // child only. No credentials, no model calls and no pre-drawn edges.
+  async function branch(parent: string, at: number, title: string, pairs: Pair[]) {
+    const before = await service.read(parent);
+    const { targetId } = await service.fork(parent, at, before.revision, title);
+    const writer = await ctx.sessionData.open(SessionId(targetId), { mode: 'write' });
+    try {
+      const session = Session.fromData(writer, { mode: 'restore' });
+      pairs.forEach(([q, a], i) => appendDshTurn(session, q, at + 2 + i, a));
+      await writer.flush();
+    } finally { await writer.close(); }
+    return targetId;
+  }
+  const notes = await branch(root, 1, '批注与笔记', [
+    ['两处标注重叠怎么展示？', '正文只画一条下划线，点按后在侧栏按时间列出笔记。'],
+    ['笔记如何导出？', '按章节导出 Markdown，附上原文、页内位置和笔记内容。'],
+  ]);
+  const sync = await save('多端同步 · 接口约定', protocol, 'reader-sync');
+  const local = await branch(root, 2, '离线存储方案', [
+    ['首次打开要预取什么？', '缓存当前章节和接下来两章，插图跟随章节一起保存。'],
+    ['本地空间不足怎么办？', '优先移除已读章节。未同步的笔记和用户固定的书籍始终保留。'],
+  ]);
+  await branch(notes, 2, '阅读侧栏交互', [
+    ['怎样回到标注位置？', '点击侧栏笔记，正文滚动到原始段落并短暂高亮。'],
+  ]);
+  const handoff = await Promise.all([local, sync, release].map(id => service.read(id)));
+  const pieces = [[0, 0], [0, 3], [1, 1], [2, 3]].map(([i, chronology]) => ({
+    sourceId: handoff[i].source.session.id, revision: handoff[i].revision,
+    blockId: handoff[i].blocks[chronology].id, chronology,
+  }));
+  await service.compose(pieces, local, '离线阅读器 · 交付计划');
   console.log('HISTORYSTAYS: Demo ready. Open HistoryStays in the sidebar. No model requests are allowed.');
 }

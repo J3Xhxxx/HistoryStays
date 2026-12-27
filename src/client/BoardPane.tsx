@@ -111,7 +111,7 @@ export function BoardPane(props: Props) {
         const sourceIndex = ids.get(card.sourceId)!;
         const label = '第 ' + (index + 1) + ' 块';
         return <article key={card.key} data-hc-row={card.key} tabIndex={0} aria-label={label}
-          className={['hc-card', group ? 'hc-group' : '', problem ? 'hc-problem' : '', drag && from === index ? 'hc-lifted' : '',
+          className={['hc-card', 'hc-tone-' + (sourceIndex % 5), group ? 'hc-group' : '', problem ? 'hc-problem' : '', drag && from === index ? 'hc-lifted' : '',
             drag && boundary === index ? 'hc-before' : '', drag && boundary === end && index === end - 1 ? 'hc-after' : ''].join(' ')}
           onKeyDown={e => {
             if (!e.altKey || locked || !['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;

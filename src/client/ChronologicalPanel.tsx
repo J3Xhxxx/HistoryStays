@@ -132,7 +132,7 @@ export function ChronologicalPanel({ api, onBusy }: { api: SelectorApi; onBusy: 
         <ul className="hs-session-list">
           {filtered.map(s => <li key={s.id}><button type="button" className="hs-session" aria-pressed={sourceId === s.id} disabled={creating || checkingResult} onClick={() => void read(s.id)}>
             <span className="hs-session-title">{s.title}</span>
-            <span className="hs-session-meta"><time>{new Date(s.createdAt).toLocaleDateString()}</time>{s.id.startsWith('hsd_') && <span>HistoryStays</span>}</span>
+            <span className="hs-session-meta"><time>{new Date(s.createdAt).toLocaleDateString()}</time>{s.id.startsWith('hsd_') && <span>HistoryStays</span>}{s.id.startsWith('hsf_') && <span>分支</span>}</span>
             <code title={s.id}>{s.id}</code>
           </button></li>)}
         </ul>

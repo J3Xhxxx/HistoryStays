@@ -13,7 +13,7 @@ import { draftKey, readDraft, type Draft, type Recipe } from './recipes.js';
 import { ReviewDialog } from './ReviewDialog.js';
 import { SourcePane } from './SourcePane.js';
 import { useSources } from './useSources.js';
-import type { SourceNavigation } from './navigation.js';
+import type { SourceNavigation, SourceRequest } from './navigation.js';
 
 type Dialog = { kind: 'library' } | { kind: 'review' } | { kind: 'inspect'; row: ResolvedCard }
   | { kind: 'excerpt'; block: SelectorBlock; sourceId: string; key?: string; ranges?: MessageRange[] }
@@ -26,7 +26,7 @@ function initialDraft(): { draft: Draft; warning: string } {
 function readable(error: unknown) { return error instanceof Error ? error.message : '连接中断，请检查会话列表。'; }
 
 export function Composer({ api, onBusy, navigation, request: linkedSource }: {
-  api: SelectorApi; onBusy: (busy: boolean) => void; navigation: SourceNavigation; request?: { id: string };
+  api: SelectorApi; onBusy: (busy: boolean) => void; navigation: SourceNavigation; request?: SourceRequest;
 }) {
   const [initial] = useState(initialDraft);
   const [history, setHistory] = useState(() => startHistory(initial.draft.board));
@@ -88,9 +88,11 @@ export function Composer({ api, onBusy, navigation, request: linkedSource }: {
   useEffect(() => { onBusy(busy); }, [busy, onBusy]);
   useEffect(() => {
     if (!linkedSource || busy || dialog || !navigation.consume(linkedSource)) return;
-    setSmallPane('source'); setLocate(undefined);
+    setSmallPane('source');
+    setLocate(linkedSource.chronology === undefined ? undefined : { sourceId: linkedSource.id, chronology: linkedSource.chronology });
+    void sources.refresh();
     void sources.choose(linkedSource.id);
-  }, [linkedSource, navigation, busy, dialog, sources.choose]);
+  }, [linkedSource, navigation, busy, dialog, sources.choose, sources.refresh]);
   useEffect(() => {
     if (!status) return;
     const timer = setTimeout(() => setStatus(''), 3400);
@@ -241,6 +243,7 @@ export function Composer({ api, onBusy, navigation, request: linkedSource }: {
     }
   }
   const sourceProps = {
+    timeline: (id: string) => navigation.select(id, 'timeline'),
     sessions, names, added: counters, copies, onStaged: setStaged, sourceIds: ids, sourceId, locate, view: loading ? undefined : views.get(sourceId),
     loading, listing: sources.listing, readError: sources.readError, locked, add,
     refresh: () => void sources.refresh(), choose: (id: string) => { setLocate(undefined); void sources.choose(id); },
@@ -265,6 +268,7 @@ export function Composer({ api, onBusy, navigation, request: linkedSource }: {
       {receipt.targetId ? <>
         <span>已创建新会话 · <code title={receipt.targetId}>{shortId(receipt.targetId)}</code></span>
         <Button size="sm" variant="primary" onClick={() => void open(receipt.targetId!)}>打开新会话</Button>
+        <Button size="sm" onClick={() => navigation.select(receipt.targetId!, 'timeline')}>查看时间线</Button>
         <Button size="sm" variant="outline" disabled={busy} onClick={resumeEditing}>继续编辑</Button>
         <Button size="sm" disabled={busy} onClick={newBoard}>新建编排</Button>
       </> : <>

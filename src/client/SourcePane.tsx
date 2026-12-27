@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Checkbox, Input } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button, Checkbox, Input, IconGitBranchOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
 import type { SelectorBlock, SelectorSession } from '../dsh/selectorTypes.js';
 import { cardsFor, sourceLetter, type Card, type View } from './board.js';
 import { compact, Glyph, Origin, shortId, Tool, Transcript, unavailableReason } from './controls.js';
@@ -20,6 +20,7 @@ interface Props {
   readError?: string;
   refresh: () => void;
   choose: (id: string) => void;
+  timeline: (id: string) => void;
   add: (cards: Card[]) => boolean;
   excerpt: (block: SelectorBlock) => void;
   drag: (event: React.DragEvent, cards: Card[]) => void;
@@ -112,7 +113,8 @@ export function SourcePane(props: Props) {
         {!listing && results.slice(0, sessionLimit).map(s => <button key={s.id} type="button" className="hc-session" draggable={!locked}
           onDragStart={e => props.dragSession(e, s.id)} onDragEnd={endDrag}
           title={'点击挑选问答，拖动整段加入\n' + s.title + '\n' + s.id} disabled={locked} onClick={() => open(s.id)}>
-          <span className="hc-session-mark"><Glyph name={s.id.startsWith('hsd_') ? 'stack' : 'file'} size={17} /><Glyph name="drag" size={17} /></span>
+          <span className="hc-session-mark">{s.id.startsWith('hsf_') ? <IconGitBranchOutlineRegular size={17} />
+            : <Glyph name={s.id.startsWith('hsd_') ? 'stack' : 'file'} size={17} />}<Glyph name="drag" size={17} /></span>
           <span className="hc-session-body"><strong dir="auto">{s.title}</strong><span className="hc-meta">
             {s.testFixture && <span>测试 · </span>}{new Date(s.createdAt).toLocaleDateString()} · {shortId(s.id)}
           </span></span>
@@ -125,7 +127,10 @@ export function SourcePane(props: Props) {
       <div className="hc-pane-top">
         <div className="hc-flex">
           <Button size="sm" aria-label="切换会话" icon={<Glyph name="back" />} disabled={locked} onClick={() => open('')}>切换会话</Button>
-          <Tool name="refresh" label="重新读取当前会话" disabled={loading || locked} onClick={() => open(sourceId)} />
+          <div className="hc-inline">
+            <Button size="sm" icon={<IconGitBranchOutlineRegular size={15} />} onClick={() => props.timeline(sourceId)}>时间线</Button>
+            <Tool name="refresh" label="重新读取当前会话" disabled={loading || locked} onClick={() => open(sourceId)} />
+          </div>
         </div>
         <h2 className="hc-source-title" dir="auto" title={sourceId}>{added.has(sourceId) ? sourceLetter(props.sourceIds.indexOf(sourceId)) + ' · ' : ''}{names.get(sourceId) || shortId(sourceId)}</h2>
         <div className="hc-meta hc-wrap"><span>{view ? available.length + ' 轮可用' : shortId(sourceId)}</span>

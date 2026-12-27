@@ -9,7 +9,7 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/client';
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client';
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
-import { IconBranchOutlineRegular, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives';
+import { IconBranchOutlineRegular, IconGitBranchOutlineRegular, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives';
 import { Panel } from './Panel.js';
 import { selectorApi } from './api.js';
 import { SourceNavigation } from './navigation.js';
@@ -30,6 +30,15 @@ export function apply(ctx: Context) {
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'historystays', inject: () => ({ api, navigation }) }, Panel));
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: 'historystays', label: 'HistoryStays', order: 30 }, SidebarIcon));
   const slot = 'sidebar.workspaces.session.menu.item';
+  ctx.slots.inject(slot, () => ctx.slots.register({ name: slot, id: 'historystays.timeline', order: 349 },
+    function SessionTimeline({ sessionId, useMenuOpenState }) {
+      const [, setMenuOpen] = useMenuOpenState();
+      return <MenuItemButton icon={<IconGitBranchOutlineRegular size={16} />} onSelect={() => {
+        setMenuOpen(false);
+        navigation.select(sessionId, 'timeline');
+        ctx.layout.selectPanel('historystays' as MainPanelId);
+      }}>查看时间线与分支</MenuItemButton>;
+    }));
   ctx.slots.inject(slot, () => ctx.slots.register({ name: slot, id: 'historystays.compose', order: 350 },
     function ComposeSession({ sessionId, useMenuOpenState }) {
       const [, setMenuOpen] = useMenuOpenState();
