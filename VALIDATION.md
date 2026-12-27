@@ -17,7 +17,11 @@ Windows x64, npm 11.11.0, Node 24.14.1 for the project and a project-local Node 
 | Native fork of the first excerpt after restart | The model recalled cobalt and KESTREL and returned UNKNOWN for the later milestone |
 | Side effects | No source revision changed during branch creation or the child's follow-up. No Astra requests |
 
-**UI and packaging.** The DSH Web UI opened the packaged plugin from an isolated profile. The desktop CLI registered the source bundle in a separate desktop fixture and its official loader reported no skipped bundles. This check did not upgrade or restart the user's desktop app. Browser checks covered light and dark modes, 390 and 412 px widths, graph zoom and fit, SVG download, a new Q1 fork with the DSH inherited-history separator, sidebar navigation, search through Q70, disabled Q84, retained drafts, reorder and undo, 4 cards / 6 turns / 12 messages from 3 sources, and reverse checkbox input Q5, Q1, Q3 producing Q1, Q3, Q5. A separate Codex model test was unnecessary for this Harness change.
+**UI.** Browser checks covered light and dark modes, 390 and 412 px widths, graph zoom and fit, SVG download, a new Q1 fork with the DSH inherited-history separator, sidebar navigation, search through Q70, disabled Q84, retained drafts, reorder and undo, 4 cards / 6 turns / 12 messages from 3 sources, and reverse checkbox input Q5, Q1, Q3 producing Q1, Q3, Q5. Entering via the DSH session menu showed the resulting links to 2, 3 and 1 turns respectively. The Windows demo launcher opened the nine-session fixture without model calls.
+
+**Packaging.** The DSH Web UI loaded the tarball in an isolated profile. The signed desktop CLI registered the source bundle in a separate desktop fixture and its official loader reported no skipped bundles. The final tarball installed in a fresh Web profile using the bundled CLI. Its client and fork implementation matched the build byte for byte. All three no-model integration phases passed with the installed plugin as the only HistoryStays service and the test driver loaded separately. The existing desktop app was neither upgraded nor restarted. Native Electron window interaction on the new version was not tested.
+
+`npm ls --all` succeeded and `npm audit` reported zero known vulnerabilities. Documentation checks verified local targets, all ten figures, and the absence of raw identifiers and conversation text in the demo SVG export. No new Codex model request was made.
 
 ## v0.0.5 · Visual context composer · 2026-12-26 UTC
 
