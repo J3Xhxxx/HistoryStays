@@ -8,7 +8,7 @@ import { appendDshTurn, dshFixture, fixtureData, fixtureSession } from './dshFix
 import { HistoryStaysDsh } from '../src/dsh/service.js';
 import { HistoryStaysSelector, SelectorError } from '../src/dsh/selector.js';
 import { FORK_EVENT } from '../src/dsh/fork.js';
-import { inspectHistory, LINEAGE_EVENT } from '../src/dsh/history.js';
+import { inspectHistory, LINEAGE_EVENT, LEGACY_LINEAGE_EVENT } from '../src/dsh/history.js';
 import { compileComposition } from '../src/dsh/compiler.js';
 import { ancestry, timeline } from '../src/dsh/timeline.js';
 
@@ -112,6 +112,35 @@ test('invalid, expired or stale fork plans never acquire a writer', async () => 
   await assert.rejects(f.selector.fork('local', await f.request(4)), code('UNAVAILABLE_BLOCKS'));
   assert.equal(f.stats.writes, 0);
   assert.equal(f.stats.observed, f.stats.released);
+});
+
+test('a failed turn before a completed cut remains in the native prefix but cannot itself be a fork point', async () => {
+  const source = dshFixture('thread', ['first']);
+  source.append('turn/start', { turn: 2 });
+  source.append('turn/end', { turn: 2, reason: { kind: 'interrupted' } });
+  appendDshTurn(source, 'third', 3);
+  const f = setup(source);
+  await assert.rejects(f.selector.fork('local', await f.request(1)), code('UNAVAILABLE_BLOCKS'));
+  const result = await f.selector.fork('local', await f.request(2));
+  const { blocks } = await f.service.read(result.targetId);
+  assert.equal(blocks.length, 3);
+  assert(blocks[1].issues.includes('Turn is interrupted'));
+  assert.equal(blocks[2].userText, 'third');
+  assert.equal(blocks[2].originIndex, 2);
+});
+
+test('v0.0.5 unprefixed log-only marker works in the graph, inspector and nested forks', async () => {
+  const block = inspectHistory(snapshot(dshFixture('old'))).blocks[2];
+  const { seed } = compileComposition([{ block }], 'hsd_legacy', 'old');
+  if (seed[0].type !== LINEAGE_EVENT) throw new Error('expected the lineage marker');
+  const marker = seed[0];
+  seed[0] = { ...marker, type: LEGACY_LINEAGE_EVENT };
+  const f = setup(fixtureSession(SessionId('hsd_legacy'), seed));
+  assert.deepEqual((await ancestry(f.ctx, f.source.header, new AbortController().signal)).links,
+    [{ sourceId: 'old', indices: [2], kind: 'composition' }]);
+  const target = await f.selector.fork('local', await f.request(0));
+  assert.equal((await f.service.read(target.targetId)).blocks[0].originThreadId, 'old');
+  assert.throws(() => inspectHistory({ ...snapshot(f.source), events: [...seed, marker] }), /Multiple/);
 });
 
 test('unconfirmed fork retains its target and cannot be replayed via another request or result lookup', async () => {

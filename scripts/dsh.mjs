@@ -40,8 +40,11 @@ if (versionResult.status !== 0 || versionResult.stdout?.trim() !== required) {
 }
 const folder = join(root, 'artifacts', `dsh-${mode}-${randomUUID()}`);
 await mkdir(folder, { recursive: true });
-const isolated = mode === 'demo' || mode === 'integration';
-const dshHome = isolated ? join(folder, 'home') : (process.env.DSH_HOME || join(homedir(), '.dsh'));
+// Never boot a newer runtime over someone's older profile/session storage
+// for tests. Only let the official credentials provider resolve the test key.
+const isolated = mode !== 'web';
+const userHome = resolve(process.env.DSH_HOME || join(homedir(), '.dsh'));
+const dshHome = isolated ? join(folder, 'home') : userHome;
 if (isolated) {
   await mkdir(dshHome, { recursive: true });
   entry.env = { ...(entry.env ?? process.env), DSH_HOME: dshHome };
@@ -63,7 +66,11 @@ async function launch(phase) {
     await writeFile(join(folder, 'driver.js'), `export * from ${JSON.stringify(pathToFileURL(join(root, 'dist/tests', driver)).href)};\n`);
     plugins.push({ id: 'historystays-test', name: pathToFileURL(join(folder, 'driver.js')).href, config: { phase, statePath, reportPath, acceptance: mode === 'acceptance' } });
   }
-  const patch = [...(mode !== 'web' ? [{ id: 'session-title-llm', disabled: true }] : []), ...(plugins.length ? [{ insert: plugins }] : [])];
+  const patch = [
+    ...(mode !== 'web' ? [{ id: 'session-title-llm', disabled: true }] : []),
+    ...(mode === 'acceptance' ? [{ id: 'credentials', config: { dshHome: userHome, watch: false } }] : []),
+    ...(plugins.length ? [{ insert: plugins }] : []),
+  ];
   const patchPath = join(folder, `${phase}.patch.json`);
   await writeFile(patchPath, JSON.stringify(patch, null, 2));
   let template = [];

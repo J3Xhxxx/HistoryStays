@@ -1,13 +1,13 @@
 import { SessionLogOffset, type SessionEvent, type SessionHeader } from '@deepseek-ai/dsh-session';
 import type { Context } from '@deepseek-ai/cordis';
 import { FORK_EVENT, parseFork } from './fork.js';
-import { LINEAGE_EVENT } from './history.js';
+import { isLineage } from './history.js';
 import { parseDshLineage } from './composition.js';
 import type { SelectorSession, TimelineEntry, TimelineLink } from './selectorTypes.js';
 
 type Ancestry = Pick<TimelineEntry, 'links' | 'status'>;
 function linksForSeed(header: SessionHeader, event?: SessionEvent): TimelineLink[] {
-  if (event?.type !== LINEAGE_EVENT || !event.ignorable || event.seq !== 0) throw new Error('Missing composition record');
+  if (!event || !isLineage(event) || !event.ignorable || event.seq !== 0) throw new Error('Missing composition record');
   const record = parseDshLineage(event.data, header.id);
   if (record.schemaVersion === 1) return [{ sourceId: record.sourceThreadId, kind: 'selection',
     indices: record.selectedBlocks.map(b => b.selectedFromChronology) }];

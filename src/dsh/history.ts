@@ -6,18 +6,29 @@ import { occurrenceId, parseDshLineage, type DshBlock, type DshLineage } from '.
 import { prefixHash, readFork } from './fork.js';
 import { fullRanges } from '../core/excerpts.js';
 
-// DSH's v3 → v4 conversion prefixes previously unknown ignorable events with
-// "plugin:". The same identity covers newly written and migrated records.
+// The v3 → v4 migration prefixes unknown ignorable events. v0.0.5 also wrote
+// unprefixed records in format v4 so those may never pass through migration.
 export const LINEAGE_EVENT = 'plugin:historystays/lineage';
+export const LEGACY_LINEAGE_EVENT = 'historystays/lineage';
+export function isLineage(event: SessionEvent): event is Extract<SessionEvent,
+  { type: typeof LINEAGE_EVENT | typeof LEGACY_LINEAGE_EVENT }> {
+  return event.type === LINEAGE_EVENT || event.type === LEGACY_LINEAGE_EVENT;
+}
 export interface DshMessage extends ContextMessage {
   /** Only the original route, never provider-private replay state or reasoning. */
   assistantSource?: Pick<AssistantProviderMetadata, 'provider' | 'model'>;
 }
 export interface DshSnapshot { session: SessionHeader; events: readonly SessionEvent[]; inheritedEventCount?: number }
 declare module '@deepseek-ai/dsh-session/types' {
-  interface SessionEventMap { 'plugin:historystays/lineage': DshLineage }
+  interface SessionEventMap { 'plugin:historystays/lineage': DshLineage; 'historystays/lineage': DshLineage }
 }
-export interface DshTurn extends ContextTurn { messageIds: string[]; messages: DshMessage[]; endSeq?: number; time?: number }
+export interface DshTurn extends ContextTurn {
+  messageIds: string[]; messages: DshMessage[];
+  time?: number;
+  /** Last closing event, even for a non-completed turn. Only a normal completion is a legal new cut. */
+  lastSeq?: number;
+  endSeq?: number;
+}
 
 /** Read completed human conversations, not injected plugin prompts or tool results. */
 export function normalizeDsh(snapshot: DshSnapshot): DshTurn[] {
@@ -41,6 +52,7 @@ export function normalizeDsh(snapshot: DshSnapshot): DshTurn[] {
         messages: [], messageIds: [], userText: '', assistantText: '', selected: false, issues: [] };
     } else if (event.type === 'turn/end') {
       if (!current || event.data.turn !== turnNumber) throw new Error('Malformed dsh history: unmatched turn end');
+      current.lastSeq = event.seq;
       if (event.data.reason.kind !== 'completed') current.issues.push(`Turn is ${event.data.reason.kind}`);
       else current.endSeq = event.seq;
       finish();
@@ -71,7 +83,7 @@ export function reconstructDsh(snapshot: DshSnapshot): DshBlock[] {
 export function inspectHistory(snapshot: DshSnapshot) {
   const fork = readFork(snapshot);
   const cut = snapshot.inheritedEventCount ?? 0;
-  const markers = snapshot.events.filter(e => e.type === LINEAGE_EVENT);
+  const markers = snapshot.events.filter(isLineage);
   if (markers.some(m => m.ignorable !== true)) throw new Error('Invalid HistoryStays record envelope');
   if (markers.length > 1) throw new Error('Multiple HistoryStays lineage records; refusing ambiguous history');
   if (!markers.length && snapshot.session.id.startsWith('hsd_')) throw new Error('Missing HistoryStays lineage record');
@@ -80,7 +92,7 @@ export function inspectHistory(snapshot: DshSnapshot) {
     copied ? markers[0].data?.targetThreadId : snapshot.session.id) : null;
   if (record && !record.compilerVersion.startsWith('dsh/')) throw new Error('Incompatible HistoryStays compiler');
   const turns = normalizeDsh(snapshot);
-  const prefix = turns.filter(t => t.endSeq !== undefined && t.endSeq < cut);
+  const prefix = turns.filter(t => t.lastSeq !== undefined && t.lastSeq < cut);
   if (fork && (prefix.length !== fork.origins.length || prefix.at(-1)?.endSeq !== fork.endSeq
     || prefixHash(prefix) !== fork.prefixHash)) throw new Error('HistoryStays fork prefix mismatch');
   // Exact prefix forks can stop inside a previously composed seed. Its marker

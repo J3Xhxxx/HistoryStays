@@ -39,7 +39,8 @@ export function apply(ctx: Context, config: Config) {
   const calls: { model: string; messages: RequestMessage[] }[] = [];
   let verifyRequest: ((messages: readonly RequestMessage[]) => void) | undefined;
   ctx.on('llm/stream', async function* (options, next) {
-    if (!config.acceptance || calls.length >= 5 || /astra|reasoner|(?:^|-)pro(?:-|$)/i.test(model)
+    const budget = { setup: 0, resume: 5, verify: 1 }[config.phase];
+    if (!config.acceptance || calls.length >= budget || /astra|reasoner|(?:^|-)pro(?:-|$)/i.test(model)
       || options.provider !== provider || options.model !== model || options.reasoningEffort !== 'off') {
       throw new Error(`HistoryStays test rejected model route ${options.provider}/${options.model}, reasoning=${options.reasoningEffort}`);
     }
@@ -272,6 +273,22 @@ export function apply(ctx: Context, config: Config) {
         const cut = await resume(state.short);
         try { assert.deepEqual(conversation(cut.agent.session.deriveMessages()).map(m => m.text), [channel, label]); }
         finally { await cut.dispose(); }
+        if (config.acceptance) {
+          verifyRequest = messages => {
+            const visible = conversation(messages);
+            assert.deepEqual(visible.map(m => m.role), ['user', 'assistant', 'user']);
+            assert.deepEqual(visible.slice(0, 2).map(m => m.text), [channel, label]);
+            for (const excluded of ['ORBIT', state.canary, state.clipCanary, 'source locations', 'tarball', 'ProgramNode', 'recursive descent']) {
+              assert(!JSON.stringify(messages).includes(excluded), 'Future or excluded content entered a fork request');
+            }
+          };
+          const answer = await ask(state.short, 'From this conversation only, give three lines: build channel, artifact label, next milestone. Use UNKNOWN for each missing value. No tools.');
+          assert.match(answer, /cobalt[\s\S]*KESTREL[\s\S]*UNKNOWN/i);
+          assert(!/source locations?|tarball|ORBIT/i.test(answer));
+          assert.equal(calls.length, 1);
+          assert.equal((await service.read(state.c)).revision, state.cHash, 'C changed when chatting in its fork');
+          console.log('HISTORYSTAYS: fork recalled the selected question and answer, later milestone UNKNOWN');
+        }
         console.log('HISTORYSTAYS: verified native forks, exact cuts, multi-source links and resumed excerpt after restart');
         assert.equal((await service.read(state.b)).revision, state.bHash, 'B changed across restart');
         const handle = await resume(state.c);
