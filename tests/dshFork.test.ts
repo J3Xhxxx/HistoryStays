@@ -88,6 +88,13 @@ test('a fork inside a composition retains clipped and repeated occurrence identi
   assert.notEqual(blocks[0].id, blocks[1].id);
   const again = compileComposition(blocks.map(block => ({ block })), 'hsd_again', result.targetId);
   assert(again.lineage.selectedBlocks.every(b => b.excerpted && b.originIndex === 1));
+  const child = f.records.get(result.targetId)!;
+  appendDshTurn(child, 'A new question replaces no prior turn', 3);
+  const next = await f.selector.fork('local', await f.request(2, result.targetId));
+  const nested = await f.service.read(next.targetId);
+  assert.deepEqual(nested.blocks.map(b => b.originThreadId), ['original', 'original', child.id]);
+  assert.deepEqual(nested.blocks.map(b => b.originIndex), [1, 1, 0]);
+  assert.equal(nested.blocks[2].userText, 'A new question replaces no prior turn');
   const damaged = structuredClone(source);
   const marker = damaged.events.find(e => e.type === FORK_EVENT)!;
   if (marker.type === FORK_EVENT) marker.data.origins[0].originIndex = 12;

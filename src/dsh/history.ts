@@ -97,7 +97,12 @@ export function inspectHistory(snapshot: DshSnapshot) {
     || prefixHash(prefix) !== fork.prefixHash)) throw new Error('HistoryStays fork prefix mismatch');
   // Exact prefix forks can stop inside a previously composed seed. Its marker
   // still describes its original parent, so validate only the surviving prefix.
-  const inherited = copied ? record!.selectedBlocks.slice(0, prefix.length) : record?.selectedBlocks ?? [];
+  // A second fork after a native reply can extend beyond its parent's cut.
+  // Only turns before the earliest seed boundary belong to the original
+  // composition. Later native messages cannot fill a truncated seed.
+  const firstCut = copied ? snapshot.events.find(e => e.type === 'session/end-seed')?.seq ?? cut : 0;
+  const copiedCount = copied ? prefix.filter(t => t.lastSeq! < firstCut).length : 0;
+  const inherited = copied ? record!.selectedBlocks.slice(0, copiedCount) : record?.selectedBlocks ?? [];
   const allIds = new Set<string>();
   for (const t of turns) for (const id of t.messageIds) {
     if (allIds.has(id)) throw new Error('Duplicate dsh message identity');
@@ -129,7 +134,9 @@ export function inspectHistory(snapshot: DshSnapshot) {
     fork.origins.forEach((origin, index) => {
       const block = blocks[index];
       if (!block) throw new Error('HistoryStays fork turn missing');
-      Object.assign(block, origin);
+      block.originThreadId = origin.originThreadId;
+      block.originTurnId = origin.originTurnId;
+      block.originIndex = origin.originIndex;
       block.provenance = 'inherited';
       block.via = { sourceId: fork.sourceId, chronology: index };
     });
