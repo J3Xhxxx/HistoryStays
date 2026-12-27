@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1056" height="342" viewBox="0 0 1056 342" role="img" aria-labelledby="title desc">
+  <title id="title">从三份对话编排出一个新会话</title>
+  <desc id="desc">保留产品决策 A 的第 0 轮，摘取第 2 轮，加入同步接口 B 的三轮和发布验收 C 的第 3 轮。新会话共六轮，三个源会话保持原样。</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; fill: #182437; }
+    .heading { font-size: 21px; font-weight: 700; }
+    .label { font-size: 18px; font-weight: 600; }
+    .meta { font-size: 15px; fill: #576579; }
+    .code { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 17px; font-weight: 600; text-anchor: middle; }
+    .a { fill: #284dba; }
+    .b { fill: #006754; }
+    .c { fill: #9a4b11; }
+    .inactive { fill: #69778b; font-weight: 400; }
+    .wire { stroke-width: 2; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+  </style>
+  <rect width="1056" height="342" rx="18" fill="#f5f7fb"/>
+  <rect x="637" y="15" width="404" height="312" rx="14" fill="#fff" stroke="#dce2ed"/>
+  <text class="heading" x="30" y="51">源会话</text>
+  <text class="meta" x="118" y="50">保留全部历史</text>
+  <text class="heading" x="662" y="51">开发交接</text>
+  <text class="meta" x="1017" y="50" text-anchor="end">新会话 · 6 轮问答</text>
+  <path d="M662 69H1017M662 129H1017M662 189H1017M662 249H1017" stroke="#e8ecf3"/>
+
+  <g class="wire">
+    <path d="M213 95V86Q213 76 223 76H555Q565 76 565 86V89Q565 99 575 99H651" stroke="#5779d7"/>
+    <path d="M329 137V149Q329 159 339 159H651" stroke="#5779d7"/>
+    <path d="M353 202H555Q565 202 565 212Q565 219 575 219H651" stroke="#199782"/>
+    <path d="M411 288H555Q565 288 565 283Q565 279 575 279H651" stroke="#c67a33"/>
+    <path d="m644 94 7 5-7 5m0 50 7 5-7 5" stroke="#5779d7"/>
+    <path d="m644 214 7 5-7 5" stroke="#199782"/>
+    <path d="m644 274 7 5-7 5" stroke="#c67a33"/>
+  </g>
+
+  <g>
+    <rect x="28" y="99" width="34" height="34" rx="9" fill="#e2eaff"/>
+    <text class="code a" x="45" y="122">A</text>
+    <text class="label" x="76" y="122">产品决策</text>
+    <rect x="28" y="185" width="34" height="34" rx="9" fill="#d6f3ec"/>
+    <text class="code b" x="45" y="208">B</text>
+    <text class="label" x="76" y="208">同步接口</text>
+    <rect x="28" y="271" width="34" height="34" rx="9" fill="#ffead7"/>
+    <text class="code c" x="45" y="294">C</text>
+    <text class="label" x="76" y="294">发布验收</text>
+  </g>
+  <g stroke="#d8dfeb" fill="#fff">
+    <rect x="189" y="95" width="48" height="42" rx="9" fill="#e2eaff" stroke="#8da7ec"/>
+    <rect x="247" y="95" width="48" height="42" rx="9"/>
+    <rect x="305" y="95" width="48" height="42" rx="9" fill="#e2eaff" stroke="#8da7ec"/>
+    <rect x="363" y="95" width="48" height="42" rx="9"/>
+    <rect x="421" y="95" width="48" height="42" rx="9"/>
+    <rect x="479" y="95" width="48" height="42" rx="9"/>
+    <rect x="189" y="181" width="164" height="42" rx="9" fill="#d6f3ec" stroke="#7dcbbb"/>
+    <path d="M243 190v24m56-24v24" stroke="#9cd7cb"/>
+    <rect x="189" y="267" width="48" height="42" rx="9"/>
+    <rect x="247" y="267" width="48" height="42" rx="9"/>
+    <rect x="305" y="267" width="48" height="42" rx="9"/>
+    <rect x="363" y="267" width="48" height="42" rx="9" fill="#ffead7" stroke="#e2ab74"/>
+  </g>
+  <g class="code">
+    <text class="a" x="213" y="122">Q0</text>
+    <text class="inactive" x="271" y="122">Q1</text>
+    <text class="a" x="329" y="122">Q2</text>
+    <text class="inactive" x="387" y="122">Q3</text>
+    <text class="inactive" x="445" y="122">Q4</text>
+    <text class="inactive" x="503" y="122">Q5</text>
+    <text class="b" x="216" y="208">Q0</text>
+    <text class="b" x="271" y="208">Q1</text>
+    <text class="b" x="326" y="208">Q2</text>
+    <text class="inactive" x="213" y="294">Q0</text>
+    <text class="inactive" x="271" y="294">Q1</text>
+    <text class="inactive" x="329" y="294">Q2</text>
+    <text class="c" x="387" y="294">Q3</text>
+  </g>
+  <g>
+    <rect x="665" y="82" width="74" height="34" rx="8" fill="#e2eaff"/>
+    <rect x="665" y="142" width="74" height="34" rx="8" fill="#e2eaff"/>
+    <rect x="665" y="202" width="74" height="34" rx="8" fill="#d6f3ec"/>
+    <rect x="665" y="262" width="74" height="34" rx="8" fill="#ffead7"/>
+    <text class="code a" x="702" y="105">A0</text>
+    <text class="code a" x="702" y="165">A2</text>
+    <text class="code b" x="702" y="225">B0–2</text>
+    <text class="code c" x="702" y="285">C3</text>
+    <text class="label" x="755" y="105">核心使用场景</text>
+    <text class="label" x="755" y="165">本地存储选型</text>
+    <text class="label" x="755" y="225">同步接口约定</text>
+    <text class="label" x="755" y="285">发布条件</text>
+    <text class="meta" x="1015" y="105" text-anchor="end">整轮</text>
+    <text class="meta" x="1015" y="165" text-anchor="end">摘取一句</text>
+    <text class="meta" x="1015" y="225" text-anchor="end">3 轮一组</text>
+    <text class="meta" x="1015" y="285" text-anchor="end">整轮</text>
+  </g>
+</svg>
