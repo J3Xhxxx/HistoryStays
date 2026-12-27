@@ -62,10 +62,17 @@
   "license": "MIT",
   "main": "dist/src/dsh/plugin.js",
   "files": [
-    "dist/src",
+    "dist/src/*.js",
+    "dist/src/codex/*.js",
+    "dist/src/core/*.js",
+    "dist/src/dsh/*.js",
+    "dist/src/lineage/*.js",
     "dist/client.js",
     "cordis.patch.yml",
     "README.md",
+    "CHANGELOG.md",
+    "ROADMAP.md",
+    "CONTRIBUTING.md",
     "LICENSE",
     "docs"
   ],

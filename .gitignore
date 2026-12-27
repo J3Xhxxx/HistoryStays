@@ -1,6 +1,7 @@
 node_modules/
 dist/
 artifacts/
+historystays-*.tgz
 .historystays/
 *.log
 output/playwright/
