@@ -2,7 +2,9 @@ import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session';
 import type { AssistantProviderMetadata } from '@deepseek-ai/dsh-llm';
 import { digest, nativeBlock } from '../core/contextBlock.js';
 import type { ContextMessage, ContextTurn } from '../core/types.js';
-import { parseDshLineage, type DshBlock, type DshLineage } from './composition.js';
+import { occurrenceId, parseDshLineage, type DshBlock, type DshLineage } from './composition.js';
+import { prefixHash, readFork } from './fork.js';
+import { fullRanges } from '../core/excerpts.js';
 
 // DSH's v3 → v4 conversion prefixes previously unknown ignorable events with
 // "plugin:". The same identity covers newly written and migrated records.
@@ -11,11 +13,11 @@ export interface DshMessage extends ContextMessage {
   /** Only the original route, never provider-private replay state or reasoning. */
   assistantSource?: Pick<AssistantProviderMetadata, 'provider' | 'model'>;
 }
-export interface DshSnapshot { session: SessionHeader; events: readonly SessionEvent[] }
+export interface DshSnapshot { session: SessionHeader; events: readonly SessionEvent[]; inheritedEventCount?: number }
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap { 'plugin:historystays/lineage': DshLineage }
 }
-export interface DshTurn extends ContextTurn { messageIds: string[]; messages: DshMessage[] }
+export interface DshTurn extends ContextTurn { messageIds: string[]; messages: DshMessage[]; endSeq?: number; time?: number }
 
 /** Read completed human conversations, not injected plugin prompts or tool results. */
 export function normalizeDsh(snapshot: DshSnapshot): DshTurn[] {
@@ -35,11 +37,12 @@ export function normalizeDsh(snapshot: DshSnapshot): DshTurn[] {
     if (event.type === 'turn/start') {
       if (current) throw new Error('Malformed dsh history: overlapping turns');
       turnNumber = event.data.turn;
-      current = { sourceThreadId: snapshot.session.id, turnId: `turn@${event.seq}`, index: turns.length,
+      current = { sourceThreadId: snapshot.session.id, turnId: `turn@${event.seq}`, index: turns.length, time: event.time,
         messages: [], messageIds: [], userText: '', assistantText: '', selected: false, issues: [] };
     } else if (event.type === 'turn/end') {
       if (!current || event.data.turn !== turnNumber) throw new Error('Malformed dsh history: unmatched turn end');
       if (event.data.reason.kind !== 'completed') current.issues.push(`Turn is ${event.data.reason.kind}`);
+      else current.endSeq = event.seq;
       finish();
     } else if (current && (event.type === 'user/message' || event.type === 'assistant/message')) {
       // Replacements change the model surface; they are not new human transcript entries.
@@ -62,14 +65,27 @@ export function normalizeDsh(snapshot: DshSnapshot): DshTurn[] {
 
 /** Seeds are visible in Harness history. Match exact message IDs, never text alone. */
 export function reconstructDsh(snapshot: DshSnapshot): DshBlock[] {
+  return inspectHistory(snapshot).blocks;
+}
+
+export function inspectHistory(snapshot: DshSnapshot) {
+  const fork = readFork(snapshot);
+  const cut = snapshot.inheritedEventCount ?? 0;
   const markers = snapshot.events.filter(e => e.type === LINEAGE_EVENT);
   if (markers.some(m => m.ignorable !== true)) throw new Error('Invalid HistoryStays record envelope');
   if (markers.length > 1) throw new Error('Multiple HistoryStays lineage records; refusing ambiguous history');
   if (!markers.length && snapshot.session.id.startsWith('hsd_')) throw new Error('Missing HistoryStays lineage record');
-  const record = markers.length ? parseDshLineage(markers[0].data, snapshot.session.id) : null;
+  const copied = snapshot.session.isSeeded && markers.length > 0 && markers[0].seq < cut;
+  const record = markers.length ? parseDshLineage(markers[0].data,
+    copied ? markers[0].data?.targetThreadId : snapshot.session.id) : null;
   if (record && !record.compilerVersion.startsWith('dsh/')) throw new Error('Incompatible HistoryStays compiler');
   const turns = normalizeDsh(snapshot);
-  const inherited = record?.selectedBlocks ?? [];
+  const prefix = turns.filter(t => t.endSeq !== undefined && t.endSeq < cut);
+  if (fork && (prefix.length !== fork.origins.length || prefix.at(-1)?.endSeq !== fork.endSeq
+    || prefixHash(prefix) !== fork.prefixHash)) throw new Error('HistoryStays fork prefix mismatch');
+  // Exact prefix forks can stop inside a previously composed seed. Its marker
+  // still describes its original parent, so validate only the surviving prefix.
+  const inherited = copied ? record!.selectedBlocks.slice(0, prefix.length) : record?.selectedBlocks ?? [];
   const allIds = new Set<string>();
   for (const t of turns) for (const id of t.messageIds) {
     if (allIds.has(id)) throw new Error('Duplicate dsh message identity');
@@ -97,5 +113,24 @@ export function reconstructDsh(snapshot: DshSnapshot): DshBlock[] {
     blocks.push(block);
   }
   turns.slice(inherited.length).forEach((t, index) => blocks.push(nativeBlock({ ...t, index }, blocks.length)));
-  return blocks;
+  if (fork) {
+    fork.origins.forEach((origin, index) => {
+      const block = blocks[index];
+      if (!block) throw new Error('HistoryStays fork turn missing');
+      Object.assign(block, origin);
+      block.provenance = 'inherited';
+      block.via = { sourceId: fork.sourceId, chronology: index };
+    });
+  }
+  // Re-key occurrences in the child namespace. Repeated origins and excerpts
+  // must remain selectable even if this child is forked or composed again.
+  if (snapshot.session.isSeeded) {
+    for (const block of blocks.slice(0, fork ? fork.origins.length : inherited.length)) {
+      block.id = occurrenceId(snapshot.session.id, block.chronology);
+      block.originRanges ??= fullRanges(block.messages).map(r => ({ ...r, originalLength: r.end }));
+    }
+    const start = fork?.origins.length ?? inherited.length;
+    for (let i = start; i < blocks.length; i++) blocks[i].originIndex = i - start;
+  }
+  return { turns, blocks, fork, record };
 }

@@ -4,7 +4,8 @@ import '@deepseek-ai/dsh-client-connection';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import { HistoryStaysDsh } from './service.js';
 import { HistoryStaysSelector, SelectorError } from './selector.js';
-import type { SelectorCreated, SelectorFailure, SelectorPreview, SelectorSession } from './selectorTypes.js';
+import type { SelectorCreated, SelectorFailure, SelectorPreview, SelectorSession, TimelineEntry } from './selectorTypes.js';
+import { timeline } from './timeline.js';
 
 export type SelectorRpcResult<T> = { ok: true; value: T } | { ok: false; error: SelectorFailure };
 
@@ -43,6 +44,23 @@ export class HistoryStaysSelectorRpc extends TypertRemoteService {
     return this.respond(signal, async () => {
       this.request(request, []);
       return this.selector.list();
+    });
+  }
+
+  @Remote
+  async timeline(request: unknown, signal: AbortSignal): Promise<SelectorRpcResult<TimelineEntry[]>> {
+    return this.respond(signal, async () => {
+      this.request(request, []);
+      const rows = await this.ctx.sessionQuery.listSessions(signal);
+      return timeline(this.ctx, await this.selector.list(rows), rows.map(row => row.header), signal);
+    });
+  }
+
+  @Remote
+  async fork(request: unknown, signal: AbortSignal): Promise<SelectorRpcResult<SelectorCreated>> {
+    return this.respond(signal, async () => {
+      this.request(request, ['previewId', 'requestId', 'blockId', 'title']);
+      return this.selector.fork(this.owner(), request);
     });
   }
 
@@ -87,6 +105,9 @@ export class HistoryStaysSelectorRpc extends TypertRemoteService {
   }
 
   private async respond<T>(signal: AbortSignal, operation: () => Promise<T>): Promise<SelectorRpcResult<T>> {
+    if (this.ctx.invocation && this.ctx.invocation.peer.principal.kind !== 'owner') {
+      return { ok: false, error: { code: 'UNAUTHORIZED', message: '只有当前 Harness 的所有者可以访问会话历史。' } };
+    }
     if (signal.aborted) return { ok: false, error: { code: 'CANCELLED', message: 'The request was cancelled before it started.' } };
     try {
       // Do not reinterpret an admitted write as a failure if cancellation arrives

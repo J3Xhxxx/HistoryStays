@@ -3,10 +3,11 @@ import { basename } from 'node:path';
 import { digest } from '../core/contextBlock.js';
 import { DshBranchWriteError, type HistoryStaysDsh, type RevisionBoundItem } from './service.js';
 import { identifier, parseCompositionRequest } from './compositionRequest.js';
-import type { SelectorBlock, SelectorCreateInput, SelectorResultInput, SelectorCreated, SelectorErrorCode,
+import { forkTitle } from './fork.js';
+import type { ForkInput, SelectorBlock, SelectorCreateInput, SelectorResultInput, SelectorCreated, SelectorErrorCode,
   SelectorPreview, SelectorSession } from './selectorTypes.js';
 
-type Service = Pick<HistoryStaysDsh, 'list' | 'read' | 'branch' | 'compose'>;
+type Service = Pick<HistoryStaysDsh, 'list' | 'read' | 'branch' | 'compose' | 'fork'>;
 export interface SelectorOptions {
   now?: () => number;
   ttlMs?: number;
@@ -50,9 +51,9 @@ export class HistoryStaysSelector {
   private prune() {
     for (const [id, entry] of this.previews) if (entry.expiresAt <= this.now() && !entry.execution?.pending) this.previews.delete(id);
   }
-  async list(): Promise<SelectorSession[]> {
+  async list(sessions?: Awaited<ReturnType<Service['list']>>): Promise<SelectorSession[]> {
     this.assertActive();
-    const sessions = await this.service.list();
+    sessions ??= await this.service.list();
     let titles: ReadonlyMap<string, string> = new Map();
     if (this.options.readTitles) {
       try { titles = await this.options.readTitles(sessions.map(s => s.header.id)); }
@@ -61,13 +62,13 @@ export class HistoryStaysSelector {
     this.assertActive();
     return sessions.map(({ header }) => ({ id: header.id, createdAt: header.createdAt,
       ...(/^hs-test-(?:a|b|control|mix)-/.test(header.id)
-        || (header.id.startsWith('hsd_') && basename(header.cwd ?? '').startsWith('historystays-dsh-test-')) ? { testFixture: true } : {}),
+        || (/^hs[df]_/.test(header.id) && basename(header.cwd ?? '').startsWith('historystays-dsh-test-')) ? { testFixture: true } : {}),
       title: titles.get(header.id)?.trim().slice(0, 180) || `Session ${header.id.slice(0, 16)}` }));
   }
   async preview(owner: string, sourceId: unknown): Promise<SelectorPreview> {
     this.assertActive();
     if (!identifier(owner) || !identifier(sourceId)) throw new SelectorError('INVALID_INPUT', 'Select a valid source session.');
-    const { source, blocks, revision } = await this.service.read(sourceId);
+    const { source, blocks, revision, turns } = await this.service.read(sourceId);
     this.assertActive();
     this.prune();
     if (this.previews.size >= this.maxPreviews) {
@@ -80,7 +81,7 @@ export class HistoryStaysSelector {
     // Copy only identity/state needed to authorize a later write, never caller-owned arrays.
     this.previews.set(previewId, { owner, sourceId, revision, expiresAt,
       blocks: new Map(blocks.map(b => [b.id, { chronology: b.chronology, available: !b.issues.length }])) });
-    const visible: SelectorBlock[] = blocks.map(b => ({ id: b.id, chronology: b.chronology,
+    const visible: SelectorBlock[] = blocks.map(b => ({ id: b.id, chronology: b.chronology, time: turns[b.chronology].time,
       originThreadId: b.originThreadId, originTurnId: b.originTurnId, originIndex: b.originIndex,
       provenance: b.provenance, userText: b.userText, assistantText: b.assistantText,
       fingerprint: digest([b.originThreadId, b.originTurnId, b.originIndex, b.messages, b.originRanges]),
@@ -137,6 +138,29 @@ export class HistoryStaysSelector {
       return this.execute([entry], body.requestId, selection, async () => {
         const result = await this.service.branch(entry.sourceId, selectedChronology, entry.revision);
         return { targetId: result.targetId, sourceId: entry.sourceId, selectedChronology: [...selectedChronology] };
+      });
+    } catch (error) { return Promise.reject(error); }
+  }
+  fork(owner: string, input: unknown): Promise<SelectorCreated> {
+    try {
+      this.assertActive();
+      const body = input as Partial<ForkInput> | null;
+      if (!identifier(owner) || !body || typeof body !== 'object' || Array.isArray(body)
+        || Object.keys(body).length !== 4 || !identifier(body.previewId) || !identifier(body.requestId)
+        || !identifier(body.blockId) || typeof body.title !== 'string' || body.title.length > 240) {
+        throw new SelectorError('INVALID_INPUT', '请选择已完成的问答，并填写分支名称。');
+      }
+      let title: string;
+      try { title = forkTitle(body.title); }
+      catch (error) { throw new SelectorError('INVALID_INPUT', (error as Error).message); }
+      this.prune();
+      const entry = this.entry(owner, body.previewId);
+      const cut = entry.blocks.get(body.blockId);
+      if (!cut?.available) throw new SelectorError('UNAVAILABLE_BLOCKS', '只能从当前预览中已完成的问答分支。');
+      return this.execute([entry], body.requestId, digest(['fork', body.blockId, title]), async () => {
+        const result = await this.service.fork(entry.sourceId, cut.chronology, entry.revision, title);
+        return { targetId: result.targetId, sourceId: entry.sourceId,
+          selectedChronology: Array.from({ length: cut.chronology + 1 }, (_, index) => index) };
       });
     } catch (error) { return Promise.reject(error); }
   }

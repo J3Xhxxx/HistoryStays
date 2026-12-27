@@ -19,7 +19,7 @@ import { buildRequest, indexView, makeCard, pieceOf, resolveBoard } from '../src
 export const name = 'historystays-test';
 export const inject = ['sessions', 'sessionQuery', 'sessionPersistence', 'agents', 'commands', 'llm', 'tools', 'historyStaysSelector'];
 interface Config { phase: 'setup' | 'resume' | 'verify'; statePath: string; reportPath: string; acceptance: boolean }
-interface State { a: string; b: string; c?: string; other: string; otherHash: string; aHash: string; bHash?: string; cMessagesHash?: string; canary: string; clipCanary: string; cHash?: string }
+interface State { a: string; b: string; c?: string; other: string; otherHash: string; aHash: string; bHash?: string; cMessagesHash?: string; canary: string; clipCanary: string; cHash?: string; fork?: string; child?: string; short?: string; forkHash?: string; }
 const conversation = (messages: readonly RequestMessage[]) => messages.flatMap(m =>
   m.role === 'assistant' || (m.role === 'user' && m.source?.kind === 'user')
     ? [{ role: m.role, text: m.content.flatMap(c => c.type === 'text' ? [c.text] : []).join('\n') }] : []);
@@ -48,6 +48,24 @@ export function apply(ctx: Context, config: Config) {
     yield* next();
   });
   const service = new HistoryStaysDsh(ctx);
+  async function branch(sourceId: string, index: number, title: string) {
+    const rpc = ctx.historyStaysSelector;
+    const signal = new AbortController().signal;
+    const preview = selectorValue(await rpc.preview({ sourceId }, signal));
+    const request = { blockId: preview.blocks[index].id, previewId: preview.previewId, requestId: randomUUID(), title };
+    const result = selectorValue(await rpc.fork(request, signal));
+    assert.deepEqual(selectorValue(await rpc.fork(request, signal)), result, 'Repeated fork must reuse its receipt');
+    assert.deepEqual(selectorValue(await rpc.result({ previewId: request.previewId, requestId: request.requestId }, signal)), result);
+    assert.deepEqual(result.selectedChronology, Array.from({ length: index + 1 }, (_, i) => i));
+    const fork = await service.read(result.targetId);
+    assert.equal(fork.source.session.isSeeded, true);
+    assert.equal(fork.fork?.sourceId, sourceId);
+    assert.equal(fork.fork?.sourceIndex, index);
+    assert.equal(fork.blocks.length, index + 1);
+    assert.equal((await ctx.sessionQuery.readTitle(SessionId(result.targetId)))?.title, title);
+    assert.deepEqual(fork.blocks.map(b => [b.userText, b.assistantText]), preview.blocks.slice(0, index + 1).map(b => [b.userText, b.assistantText]));
+    return result.targetId;
+  }
   const agentOptions = { provider, model, reasoningEffort: ReasoningEffortId('off'), maxTokens: 300 };
   const setup = (agentCtx: Context) => { agentCtx.tools.restrict({ allow: [] }); };
   const resume = (id: string) => ctx.agents.resume({ resumeSessionId: SessionId(id), agentOptions, setup });
@@ -118,6 +136,11 @@ export function apply(ctx: Context, config: Config) {
         assert(!JSON.stringify(view.source).includes(canary));
         assert.equal((await service.read(a.id)).revision, initial.revision, 'Source A changed');
         const state: State = { a: a.id, b, other: other.id, otherHash, aHash: initial.revision, canary, clipCanary };
+        state.fork = await branch(state.a, 1, 'HistoryStays · Before the canary');
+        const first = await service.read(state.fork);
+        assert(!JSON.stringify(first.source).includes(canary), 'Exact cut must exclude later history');
+        assert.equal((await service.read(state.a)).revision, state.aHash);
+        state.forkHash = first.revision;
         await writeFile(config.statePath, JSON.stringify(state), { mode: 0o600 });
         await ctx.sessions.flush(control.agent.session);
       } finally { await control.dispose(); }
@@ -126,6 +149,16 @@ export function apply(ctx: Context, config: Config) {
       assert.equal((await service.read(state.a)).revision, state.aHash, 'A changed across restart');
       assert.equal((await service.read(state.other)).revision, state.otherHash, 'Independent source changed across restart');
       if (config.phase === 'resume') {
+        assert(state.fork);
+        const forkHandle = await resume(state.fork);
+        try {
+          const messages = conversation(forkHandle.agent.session.deriveMessages());
+          assert.equal(messages.length, 4);
+          assert(!JSON.stringify(messages).includes(state.canary));
+        } finally { await forkHandle.dispose(); }
+        state.forkHash = (await service.read(state.fork)).revision;
+        state.child = await branch(state.fork, 0, 'HistoryStays · Earlier cut');
+        assert.equal((await service.read(state.fork)).revision, state.forkHash);
         const restored = await resume(state.b);
         assert.equal(restored.agent.session.deriveMessages().length, 8);
         await restored.dispose();
@@ -217,10 +250,29 @@ export function apply(ctx: Context, config: Config) {
         state.cMessagesHash = digest(handle.agent.session.deriveMessages());
         await handle.dispose();
         state.cHash = (await service.read(state.c)).revision;
+        state.short = await branch(state.c, 0, 'HistoryStays · Excerpt fork');
+        assert.equal((await service.read(state.c)).revision, state.cHash);
         assert.equal((await service.read(state.other)).revision, state.otherHash);
         await writeFile(config.statePath, JSON.stringify(state), { mode: 0o600 });
       } else {
         assert(state.c);
+        assert(state.child && state.fork && state.short);
+        const rows = selectorValue(await ctx.historyStaysSelector.timeline({}, new AbortController().signal));
+        const edges = (id: string) => rows.find(r => r.id === id)?.links;
+        assert.deepEqual(edges(state.fork), [{ sourceId: state.a, kind: 'fork', indices: [1] }]);
+        assert.deepEqual(edges(state.child), [{ sourceId: state.fork, kind: 'fork', indices: [0] }]);
+        assert.deepEqual(edges(state.short), [{ sourceId: state.c, kind: 'fork', indices: [0] }]);
+        assert.deepEqual(edges(state.c)?.map(l => l.sourceId), [state.other, state.b]);
+        assert.equal((await service.read(state.fork)).revision, state.forkHash);
+        const grandchild = await service.read(state.child);
+        assert.deepEqual(grandchild.blocks.map(b => [b.originThreadId, b.originIndex]), [[state.a, 0]]);
+        const trimmed = await service.read(state.short);
+        assert.equal(trimmed.blocks[0].excerpted, true);
+        assert.equal(trimmed.blocks[0].originThreadId, state.other);
+        const cut = await resume(state.short);
+        try { assert.deepEqual(conversation(cut.agent.session.deriveMessages()).map(m => m.text), [channel, label]); }
+        finally { await cut.dispose(); }
+        console.log('HISTORYSTAYS: verified native forks, exact cuts, multi-source links and resumed excerpt after restart');
         assert.equal((await service.read(state.b)).revision, state.bHash, 'B changed across restart');
         const handle = await resume(state.c);
         try { assert.equal(digest(handle.agent.session.deriveMessages()), state.cMessagesHash); }

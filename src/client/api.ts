@@ -1,10 +1,12 @@
-import type { ComposeInput, SelectorCreateInput, SelectorResultInput, SelectorCreated, SelectorPreview, SelectorSession } from '../dsh/selectorTypes.js';
+import type { ComposeInput, ForkInput, SelectorCreateInput, SelectorResultInput, SelectorCreated, SelectorPreview, SelectorSession, TimelineEntry } from '../dsh/selectorTypes.js';
 
 export class UiError extends Error {
   constructor(message: string, readonly code = 'transport', readonly targetId?: string) { super(message); }
 }
 export interface SelectorApi {
   list(signal?: AbortSignal): Promise<SelectorSession[]>;
+  timeline(signal?: AbortSignal): Promise<TimelineEntry[]>;
+  fork(input: ForkInput): Promise<SelectorCreated>;
   preview(sourceId: string, signal?: AbortSignal): Promise<SelectorPreview>;
   create(input: SelectorCreateInput): Promise<SelectorCreated>;
   compose(input: ComposeInput): Promise<SelectorCreated>;
@@ -36,7 +38,7 @@ function validatedPreview(view: SelectorPreview, sourceId: string) {
   return view;
 }
 function validatedResult(result: SelectorCreated) {
-  check(nonempty(result?.targetId) && result.targetId.startsWith('hsd_') && nonempty(result.sourceId)
+  check(nonempty(result?.targetId) && /^hs[df]_/.test(result.targetId) && nonempty(result.sourceId)
     && result.targetId !== result.sourceId && Array.isArray(result.selectedChronology) && result.selectedChronology.length
     && result.selectedChronology.every(i => Number.isSafeInteger(i) && i >= 0));
   return result;
@@ -61,6 +63,25 @@ export function selectorApi(call: Call, openSession: (id: string) => Promise<voi
       return items;
     },
     preview: async (sourceId, signal) => validatedPreview(await invoke('preview', { sourceId }, signal), sourceId),
+    timeline: async signal => {
+      const rows = await invoke<TimelineEntry[]>('timeline', {}, signal);
+      const ids = new Set<string>();
+      check(Array.isArray(rows));
+      for (const row of rows) {
+        check(nonempty(row?.id) && !ids.has(row.id) && nonempty(row.title) && Number.isSafeInteger(row.createdAt)
+          && (row.status === undefined || row.status === 'unknown-parent' || row.status === 'unavailable')
+          && Array.isArray(row.links) && row.links.every(link => nonempty(link?.sourceId) && link.sourceId !== row.id
+            && ['fork', 'selection', 'composition', 'side', 'rewind', 'subagent'].includes(link.kind)
+            && Array.isArray(link.indices) && link.indices.every(i => Number.isSafeInteger(i) && i >= 0)));
+        ids.add(row.id);
+      }
+      return rows;
+    },
+    fork: async input => {
+      const result = validatedResult(await invoke('fork', input));
+      check(result.targetId.startsWith('hsf_') && result.selectedChronology.every((q, i) => q === i));
+      return result;
+    },
     create: async input => validatedResult(await invoke('create', input)),
     compose: async input => {
       const result = validatedResult(await invoke('compose', input));

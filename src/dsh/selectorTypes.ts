@@ -7,10 +7,28 @@ export interface SelectorSession {
   createdAt: number;
   testFixture?: boolean;
 }
+export type TimelineLinkKind = 'fork' | 'selection' | 'composition' | 'side' | 'rewind' | 'subagent';
+export interface TimelineLink {
+  sourceId: string;
+  kind: TimelineLinkKind;
+  /** Source Q numbers in target order. Repeats are intentional. Forks store only their inclusive cut. */
+  indices: number[];
+}
+export interface TimelineEntry extends SelectorSession {
+  links: TimelineLink[];
+  status?: 'unavailable' | 'unknown-parent';
+}
+export interface ForkInput {
+  requestId: string;
+  previewId: string;
+  blockId: string;
+  title: string;
+}
 
 export interface SelectorBlock {
   id: string;
   chronology: number;
+  time?: number;
   originThreadId: string;
   originTurnId: string;
   originIndex: number;
@@ -66,7 +84,7 @@ export interface SelectorCreated {
   orderedSourceIds?: string[];
 }
 
-export type SelectorErrorCode = 'INVALID_INPUT' | 'PREVIEW_UNAVAILABLE' | 'PREVIEW_USED'
+export type SelectorErrorCode = 'INVALID_INPUT' | 'PREVIEW_UNAVAILABLE' | 'PREVIEW_USED' | 'UNAUTHORIZED'
   | 'UNAVAILABLE_BLOCKS' | 'STALE_SOURCE' | 'WRITE_UNCONFIRMED' | 'CREATE_FAILED'
   | 'DISPOSED' | 'TOO_MANY_PREVIEWS' | 'CANCELLED' | 'READ_FAILED' | 'RESULT_UNKNOWN';
 
